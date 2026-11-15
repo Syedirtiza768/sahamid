@@ -773,6 +773,13 @@
         </a>
       </li>
       <?php } ?>
+      <?php if (userHasPermission($db, 'pending_orders_report')) { ?>
+      <li class="<?php ecif($active == "pending_orders_dashboard", "active") ?>">
+        <a href="<?php echo $NewRootPath; ?>v2/pendingOrdersDashboard.php">
+          <i class="fa fa-shopping-cart"></i> <span>Pending Orders Dashboard</span>
+        </a>
+      </li>
+      <?php } ?>
       <li class="treeview <?php ecif($active == "reports","active") ?>">
         <a href="<?php echo $NewRootPath; ?>v2/reportLinks.php">
           <i class="fa fa-file-text"></i> <span>Reports</span>

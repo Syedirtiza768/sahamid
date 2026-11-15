@@ -338,6 +338,7 @@
       			<?php echo stripslashes($_SESSION['UsersRealName']); ?>
           </span>
       		<span class="pull-right" style="background:#424242; padding: 0 10px;">
+      			<a href="../../v2/pendingOrdersDashboard.php" style="color: white; text-decoration: none; margin-right:20px;">Pending Orders Dashboard</a>
       			<a href="<?php echo $RootPath; ?>/../../index.php" style="color: white; text-decoration: none;">Main Menu</a>
       			<a class="bold" href="<?php echo $RootPath; ?>/../../Logout.php" style="color: white; text-decoration: none; margin-left:20px;">Logout</a>
       		</span>
