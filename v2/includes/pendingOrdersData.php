@@ -31,6 +31,17 @@
 
 function poEsc($db, $v) { return mysqli_real_escape_string($db, (string)$v); }
 
+/** Lookup key that compares like MySQL does here: case-insensitive, trailing spaces ignored. */
+function poKey($v) { return strtoupper(rtrim((string)$v)); }
+
+/** SQL condition for a document date column inside the chosen OC period ('' = no limit). */
+function poDateCond($db, $col, $from, $to) {
+	$c = '';
+	if ($from) $c .= " AND $col >= '" . poEsc($db, $from) . "'";
+	if ($to) $c .= " AND $col < DATE_ADD('" . poEsc($db, $to) . "', INTERVAL 1 DAY)";
+	return $c;
+}
+
 function poRows($db, $sql, $label, &$errors) {
 	$r = @mysqli_query($db, $sql);
 	if (!$r) {
@@ -86,7 +97,7 @@ function poUnitCosts($db, array $stockIds, &$errors) {
 	$lots = [];
 	foreach (poRows($db, "SELECT stockid, quantity, price, adjust_unit_price, landing_factor
 			FROM igp_parchi WHERE stockid IN ($in) ORDER BY stockid, pdate DESC, id DESC", 'Item cost lots', $errors) as $r) {
-		$lots[$r['stockid']][] = [
+		$lots[poKey($r['stockid'])][] = [
 			'quantity' => (float)$r['quantity'],
 			'price' => (float)$r['price'],
 			'adjust_unit_price' => (float)($r['adjust_unit_price'] ?? 0),
@@ -95,16 +106,18 @@ function poUnitCosts($db, array $stockIds, &$errors) {
 	}
 	$onHand = [];
 	foreach (poRows($db, "SELECT stockid, SUM(quantity) q FROM locstock WHERE stockid IN ($in) GROUP BY stockid", 'Stock on hand', $errors) as $r) {
-		$onHand[$r['stockid']] = (float)$r['q'];
+		$onHand[poKey($r['stockid'])] = (float)$r['q'];
 	}
 	try {
-		$fallback = getReportFallbackPrices($db, $in);
+		$fallback = [];
+		foreach (getReportFallbackPrices($db, $in) as $sid => $fp) $fallback[poKey($sid)] = $fp;
 	} catch (Exception $e) {
 		$errors[] = ['figure' => 'Fallback item prices', 'error' => $e->getMessage()];
 		$fallback = [];
 	}
 
 	foreach ($stockIds as $sid) {
+		$sid = poKey($sid);
 		$qty = $onHand[$sid] ?? 0;
 		$p = calculatePriceForStock($lots[$sid] ?? [], $qty, $fallback[$sid]['price'] ?? 0);
 		$landed = ($qty > 0 && (float)$p['total_quantity'] > 0) ? (float)$p['total_bpitems_price'] / $qty : 0;
@@ -129,19 +142,23 @@ function poUnitCosts($db, array $stockIds, &$errors) {
 }
 
 /**
- * All pending order lines. Returns
+ * Pending order lines for OCs dated in the period ($from / $to as Y-m-d, '' = open-ended).
+ * Like the classic report's From/To, the period applies to the OC, DC and quotation dates,
+ * so "pending" means confirmed in the period and not delivered in it. Returns
  *   ['cols' => [...], 'rows' => [[...], ...], 'notes' => [...], 'errors' => [...], 'withCost' => bool]
  * Rows are value arrays in 'cols' order, to keep the JSON small.
  */
-function poCompute($db, $withCost) {
+function poCompute($db, $withCost, $from = '', $to = '') {
 	$errors = [];
 	$open = "SELECT salescaseref FROM salescase WHERE closed = 0";
+	$ocWhen = poDateCond($db, 'orddate', $from, $to);
+	$dcWhen = poDateCond($db, 'orddate', $from, $to);
+	$soWhen = poDateCond($db, 'so.orddate', $from, $to);
+	$OCS = "(SELECT orderno, MIN(salescaseref) salescaseref FROM ocs WHERE 1 $ocWhen GROUP BY orderno)";
 
 	// Ordered quantity per case and item, with the details shown on each line.
-	$ordered = poRows($db, "SELECT o.salescaseref, od.stkcode,
-			SUM(od.quantity * oo.quantity) AS qty_po,
-			AVG(od.unitprice) AS avg_price, AVG(od.discountpercent) AS avg_disc
-		FROM (SELECT orderno, MIN(salescaseref) salescaseref FROM ocs GROUP BY orderno) o
+	$ordered = poRows($db, "SELECT o.salescaseref, od.stkcode, SUM(od.quantity * oo.quantity) AS qty_po
+		FROM $OCS o
 		INNER JOIN ocdetails od ON od.orderno = o.orderno
 		INNER JOIN ocoptions oo ON oo.orderno = od.orderno AND oo.lineno = od.orderlineno
 		WHERE o.salescaseref IN ($open)
@@ -149,19 +166,20 @@ function poCompute($db, $withCost) {
 
 	$delivered = [];
 	foreach (poRows($db, "SELECT d.salescaseref, dd.stkcode, SUM(dd.quantity * dop.quantity) AS qty_dc
-		FROM (SELECT orderno, MIN(salescaseref) salescaseref FROM dcs GROUP BY orderno) d
+		FROM (SELECT orderno, MIN(salescaseref) salescaseref FROM dcs WHERE 1 $dcWhen GROUP BY orderno) d
 		INNER JOIN dcdetails dd ON dd.orderno = d.orderno
 		INNER JOIN dcoptions dop ON dop.orderno = dd.orderno AND dop.lineno = dd.orderlineno
 		WHERE d.salescaseref IN ($open)
 		GROUP BY d.salescaseref, dd.stkcode", 'Delivered quantities (DC)', $errors) as $r) {
-		$delivered[$r['salescaseref']][$r['stkcode']] = (float)$r['qty_dc'];
+		$k = poKey($r['salescaseref']) . '|' . poKey($r['stkcode']);
+		$delivered[$k] = ($delivered[$k] ?? 0) + (float)$r['qty_dc'];
 	}
 
 	$pending = [];
 	$cases = [];
 	$items = [];
 	foreach ($ordered as $r) {
-		$dc = $delivered[$r['salescaseref']][$r['stkcode']] ?? 0.0;
+		$dc = $delivered[poKey($r['salescaseref']) . '|' . poKey($r['stkcode'])] ?? 0.0;
 		$left = (float)$r['qty_po'] - $dc;
 		if ($left <= 0) continue;
 		$r['qty_dc'] = $dc;
@@ -177,28 +195,39 @@ function poCompute($db, $withCost) {
 		$caseIn = "'" . implode("','", array_map(function ($v) use ($db) { return poEsc($db, $v); }, array_keys($cases))) . "'";
 		$itemIn = "'" . implode("','", array_map(function ($v) use ($db) { return poEsc($db, $v); }, array_keys($items))) . "'";
 
+		// Unit price: average OC line price and discount for the case and item (one row per
+		// OC line; option rows are not counted, so an item with two options is not weighted twice).
+		$prices = [];
+		foreach (poRows($db, "SELECT o.salescaseref, od.stkcode, AVG(od.unitprice) AS avg_price, AVG(od.discountpercent) AS avg_disc
+			FROM $OCS o INNER JOIN ocdetails od ON od.orderno = o.orderno
+			WHERE o.salescaseref IN ($caseIn) AND od.stkcode IN ($itemIn)
+			GROUP BY o.salescaseref, od.stkcode", 'Unit prices (OC)', $errors) as $r) {
+			$prices[poKey($r['salescaseref']) . '|' . poKey($r['stkcode'])] = $r;
+		}
+
 		$caseInfo = [];
 		foreach (poRows($db, "SELECT sc.salescaseref, sc.salesman, sc.debtorno,
 				IF(sc.podate IS NULL OR sc.podate < '1971-01-01', NULL, DATE(sc.podate)) AS podate,
 				dm.name AS customer
 			FROM salescase sc LEFT JOIN debtorsmaster dm ON dm.debtorno = sc.debtorno
 			WHERE sc.salescaseref IN ($caseIn)", 'Sales cases', $errors) as $r) {
-			$caseInfo[$r['salescaseref']] = $r;
+			$caseInfo[poKey($r['salescaseref'])] = $r;
 		}
 		$itemInfo = [];
 		foreach (poRows($db, "SELECT sm.stockid, sm.mnfpno, sm.description, m.manufacturers_name AS brand
 			FROM stockmaster sm LEFT JOIN manufacturers m ON m.manufacturers_id = sm.brand
 			WHERE sm.stockid IN ($itemIn)", 'Items', $errors) as $r) {
-			$itemInfo[$r['stockid']] = $r;
+			$itemInfo[poKey($r['stockid'])] = $r;
 		}
 		$quoted = [];
 		foreach (poRows($db, "SELECT so.salescaseref, sd.stkcode, SUM(sd.quantity * sop.quantity) AS qty_q
 			FROM salesorders so
 			INNER JOIN salesorderdetails sd ON sd.orderno = so.orderno
 			INNER JOIN salesorderoptions sop ON sop.orderno = sd.orderno AND sop.lineno = sd.orderlineno
-			WHERE so.salescaseref IN ($caseIn)
+			WHERE so.salescaseref IN ($caseIn) $soWhen
 			GROUP BY so.salescaseref, sd.stkcode", 'Quoted quantities', $errors) as $r) {
-			$quoted[$r['salescaseref']][$r['stkcode']] = (float)$r['qty_q'];
+			$k = poKey($r['salescaseref']) . '|' . poKey($r['stkcode']);
+			$quoted[$k] = ($quoted[$k] ?? 0) + (float)$r['qty_q'];
 		}
 
 		$teamMap = poTeamMap($db, $errors);
@@ -209,8 +238,9 @@ function poCompute($db, $withCost) {
 		$missingPo = 0;
 
 		foreach ($pending as $r) {
-			$c = $caseInfo[$r['salescaseref']] ?? ['salesman' => '', 'debtorno' => '', 'podate' => null, 'customer' => ''];
-			$it = $itemInfo[$r['stkcode']] ?? ['mnfpno' => '', 'description' => '', 'brand' => null];
+			$pk = poKey($r['salescaseref']) . '|' . poKey($r['stkcode']);
+			$c = $caseInfo[poKey($r['salescaseref'])] ?? ['salesman' => '', 'debtorno' => '', 'podate' => null, 'customer' => ''];
+			$it = $itemInfo[poKey($r['stkcode'])] ?? ['mnfpno' => '', 'description' => '', 'brand' => null];
 			$sm = trim((string)$c['salesman']);
 			list($team, $teamNote) = poTeamFor($teamMap, $sm);
 			if ($teamNote !== null && $sm !== '') $teamNotes[$sm] = $sm . ' ' . $teamNote;
@@ -225,7 +255,8 @@ function poCompute($db, $withCost) {
 				$missingPo++;
 			}
 			// The old report multiplies by the unrounded price and rounds only the total; so does this.
-			$rawUnit = $r['avg_price'] === null ? null : (float)$r['avg_price'] * (1 - (float)$r['avg_disc']);
+			$pr = $prices[$pk] ?? null;
+			$rawUnit = ($pr === null || $pr['avg_price'] === null) ? null : (float)$pr['avg_price'] * (1 - (float)$pr['avg_disc']);
 			$unit = $rawUnit === null ? null : round($rawUnit, 2);
 			if ($unit === null || $unit <= 0) $missingPrice++;
 			$value = $rawUnit === null ? 0 : round($r['pending'] * $rawUnit, 2);
@@ -235,12 +266,12 @@ function poCompute($db, $withCost) {
 				$it['brand'] === null || $it['brand'] === '' ? 'No brand' : $it['brand'],
 				$r['stkcode'], (string)$it['mnfpno'], (string)$it['description'],
 				(string)$c['customer'], $loc, $sm === '' ? '(none)' : $sm, $team,
-				$quoted[$r['salescaseref']][$r['stkcode']] ?? 0.0,
+				$quoted[$pk] ?? 0.0,
 				(float)$r['qty_po'], (float)$r['qty_dc'], (float)$r['pending'],
 				$unit, $value,
 			];
 			if ($withCost) {
-				$uc = $costs[$r['stkcode']] ?? null;
+				$uc = $costs[poKey($r['stkcode'])] ?? null;
 				$row[] = $uc;
 				$row[] = $uc === null ? null : round($r['pending'] * $uc, 2);
 			}

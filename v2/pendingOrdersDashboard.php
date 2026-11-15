@@ -30,10 +30,17 @@ if (!userHasPermission($db, 'pending_orders_report')) {
 }
 $withCost = userHasPermission($db, 'director_special');
 
+// OC period. No "from" in the address = this year, which is how the classic report is
+// usually run; an empty "from" = all dates.
+$validDate = function ($v) { return (is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v)) ? $v : ''; };
+$from = array_key_exists('from', $_GET) ? $validDate($_GET['from']) : date('Y-01-01');
+$to = $validDate($_GET['to'] ?? '');
+
 if (isset($_GET['data'])) {
 	header('Content-Type: application/json; charset=utf-8');
 	header('Cache-Control: no-store');
-	$payload = poCompute($db, $withCost);
+	$payload = poCompute($db, $withCost, $from, $to);
+	$payload['period'] = ['from' => $from, 'to' => $to];
 	$payload['generatedAt'] = date('Y-m-d H:i:s');
 	$json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
 	if ($json === false) {
@@ -66,6 +73,11 @@ include_once('../v3/includes/sidebar.php');
 	.po-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 10px; align-items: end; }
 	.po-filters label { font-size: 11.5px; font-weight: 600; color: var(--po-ink-2); margin-bottom: 3px; display: block; }
 	.po-filters .form-control { height: 34px; padding: 6px 9px; }
+	.po-period { display: grid; grid-template-columns: 170px 160px 160px 1fr; gap: 10px; align-items: end; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--po-line); }
+	.po-period label { font-size: 11.5px; font-weight: 600; color: var(--po-ink-2); margin-bottom: 3px; display: block; }
+	.po-period .form-control { height: 34px; padding: 6px 9px; }
+	.po-period-hint { font-size: 11.5px; color: var(--po-muted); padding-bottom: 8px; }
+	@media (max-width: 991px) { .po-period { grid-template-columns: 1fr 1fr; } .po-period > div:first-child, .po-period-hint { grid-column: 1 / -1; } }
 	.po-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; min-height: 26px; font-size: 12px; color: var(--po-muted); }
 	.po-chip { display: inline-flex; align-items: center; gap: 6px; background: #eaf2fc; color: #1d4f8f; border: 1px solid #c7dbf3; border-radius: 14px; padding: 2px 4px 2px 10px; font-weight: 600; }
 	.po-chip button { border: 0; background: transparent; color: inherit; font-size: 15px; line-height: 1; padding: 0 5px; cursor: pointer; }
@@ -152,6 +164,15 @@ include_once('../v3/includes/sidebar.php');
 		</div>
 
 		<div class="sp-filter-card po-filter-card">
+			<div class="po-period">
+				<div><label for="p-range">OC date</label>
+					<select id="p-range" class="form-control">
+						<option value="ytd">This year</option><option value="last12">Last 12 months</option><option value="all">All dates</option><option value="custom">Custom dates</option>
+					</select></div>
+				<div><label for="p-from">From</label><input type="date" id="p-from" class="form-control" value="<?php echo htmlspecialchars($from); ?>"></div>
+				<div><label for="p-to">To</label><input type="date" id="p-to" class="form-control" value="<?php echo htmlspecialchars($to); ?>"></div>
+				<div class="po-period-hint">Order confirmations, deliveries and quotations dated in this period, as in the Pending Orders report.</div>
+			</div>
 			<div class="po-filters">
 				<div><label for="f-team">Team</label><select id="f-team" class="form-control" data-key="team"></select></div>
 				<div><label for="f-brand">Brand</label><select id="f-brand" class="form-control" data-key="brand"></select></div>
@@ -305,11 +326,12 @@ include_once('../v3/includes/sidebar.php');
 		}).join('') + (F.q ? '<span class="po-chip">Search: ' + esc(F.q) + '<button type="button" data-clear="q" aria-label="Clear search">×</button></span>' : '') +
 			'<button type="button" class="po-chip-clear" data-clear="all">Clear all</button>';
 	}
+	function periodQuery() { return 'from=' + encodeURIComponent(el('p-from').value) + (el('p-to').value ? '&to=' + encodeURIComponent(el('p-to').value) : ''); }
 	function syncUrl() {
-		var p = [];
+		var p = [periodQuery()];
 		KEYS.forEach(function (k) { if (F[k] != null) p.push(k + '=' + encodeURIComponent(F[k])); });
 		if (F.q) p.push('q=' + encodeURIComponent(F.q));
-		if (window.history && history.replaceState) history.replaceState(null, '', 'pendingOrdersDashboard.php' + (p.length ? '?' + p.join('&') : ''));
+		if (window.history && history.replaceState) history.replaceState(null, '', 'pendingOrdersDashboard.php?' + p.join('&'));
 	}
 
 	/* ------------------------------------------------------------ render */
@@ -560,7 +582,8 @@ include_once('../v3/includes/sidebar.php');
 	function load() {
 		el('po-loading').style.display = '';
 		el('po-errors').innerHTML = '';
-		fetch('pendingOrdersDashboard.php?data=1', { credentials: 'same-origin', cache: 'no-store' })
+		syncUrl();
+		fetch('pendingOrdersDashboard.php?data=1&' + periodQuery(), { credentials: 'same-origin', cache: 'no-store' })
 			.then(function (r) { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); })
 			.then(function (d) {
 				if (d.error) throw new Error(d.error);
@@ -629,6 +652,24 @@ include_once('../v3/includes/sidebar.php');
 		el(id).addEventListener('click', function (e) { var tr = e.target.closest('tr.po-click'); if (tr) setFilter(tr.getAttribute('data-k'), tr.getAttribute('data-v')); });
 	});
 	el('po-refresh').addEventListener('click', load);
+	// Period: presets fill the dates; any change reloads from the ERP.
+	function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+	function presetFor(f, t) {
+		var now = new Date(), y = now.getFullYear(), l = new Date(now); l.setFullYear(y - 1); l.setDate(l.getDate() + 1);
+		if (!f && !t) return 'all';
+		if (!t && f === y + '-01-01') return 'ytd';
+		if (!t && f === iso(l)) return 'last12';
+		return 'custom';
+	}
+	el('p-range').value = presetFor(el('p-from').value, el('p-to').value);
+	el('p-range').addEventListener('change', function () {
+		var now = new Date(), v = this.value;
+		if (v === 'ytd') { el('p-from').value = now.getFullYear() + '-01-01'; el('p-to').value = ''; }
+		else if (v === 'last12') { var l = new Date(now); l.setFullYear(now.getFullYear() - 1); l.setDate(l.getDate() + 1); el('p-from').value = iso(l); el('p-to').value = ''; }
+		else if (v === 'all') { el('p-from').value = ''; el('p-to').value = ''; }
+		if (v !== 'custom') load();
+	});
+	['p-from', 'p-to'].forEach(function (id) { el(id).addEventListener('change', function () { el('p-range').value = presetFor(el('p-from').value, el('p-to').value); load(); }); });
 	el('po-csv').addEventListener('click', csv);
 	el('po-print').addEventListener('click', function () { window.print(); });
 	window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].reflow(); }); });
