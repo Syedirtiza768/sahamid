@@ -120,6 +120,17 @@ include_once('../v3/includes/sidebar.php');
 	.po-age { display: inline-block; min-width: 38px; text-align: center; border-radius: 10px; padding: 1px 7px; font-size: 11.5px; font-weight: 600; background: #eef2f6; color: var(--po-ink-2); }
 	.po-age.a90 { background: #fdf0e1; color: #9a5800; }
 	.po-age.a180 { background: #fbe4e2; color: #a12a1d; }
+	.po-case-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 12px; color: var(--po-muted); }
+	.po-case-tools select { display: inline-block; width: auto; height: 28px; padding: 2px 6px; font-size: 12px; margin-left: 6px; }
+	.po-link-btn { border: 0; background: none; color: var(--po-blue); cursor: pointer; font-size: 12px; padding: 2px 0; text-decoration: underline; }
+	.po-cases tr.po-case { cursor: pointer; }
+	.po-cases tr.po-case:hover td { background: #f3f8fe; }
+	.po-cases tr.po-case.open td { background: #f3f8fe; border-bottom-color: #dfe8f3; }
+	.po-cases .po-tog { border: 0; background: none; padding: 0; width: 16px; color: var(--po-ink-2); margin-right: 4px; cursor: pointer; }
+	.po-cases tr.po-sub td { background: #fafbfc; font-size: 12px; color: var(--po-ink-2); }
+	.po-cases tr.po-sub td:first-child { padding-left: 28px; white-space: nowrap; }
+	.po-cases td:first-child, .po-cases td.nw { white-space: nowrap; }
+	.po-more { text-align: center; padding: 10px 0 2px; font-size: 12px; color: var(--po-muted); }
 
 	#po-lines_wrapper .dataTables_length, #po-lines_wrapper .dataTables_info { font-size: 12px; color: var(--po-muted); }
 	#po-lines td { vertical-align: middle; }
@@ -209,6 +220,19 @@ include_once('../v3/includes/sidebar.php');
 			</div>
 
 			<div class="po-card" style="margin-bottom:16px"><div class="po-card-head"><h3>By salesperson</h3><span>Click a row to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table" id="t-people"></table></div></div></div>
+
+			<div class="po-card" style="margin-bottom:16px">
+				<div class="po-card-head"><h3>By sales case</h3><span id="po-cases-count"></span></div>
+				<div class="po-card-body">
+					<div class="po-case-tools">
+						<span>Each case with its pending items. Click a case to open or close it.</span>
+						<span><label for="cs-sort" style="font-weight:600">Sort</label><select id="cs-sort" class="form-control"><option value="value">Largest pending value</option><option value="age">Waiting longest</option><option value="case">Sales case number</option></select>
+						<button type="button" class="po-link-btn" id="cs-expand" style="margin-left:12px">Open all shown</button></span>
+					</div>
+					<div class="table-responsive"><table class="po-table po-cases" id="t-cases"></table></div>
+					<div class="po-more" id="cs-more"></div>
+				</div>
+			</div>
 
 			<div class="po-card" style="margin-bottom:16px">
 				<div class="po-card-head"><h3>Pending order lines</h3><span id="po-lines-count"></span></div>
@@ -511,6 +535,56 @@ include_once('../v3/includes/sidebar.php');
 		t.innerHTML = head + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="2">Total</td><td class="num">' + num(T.cases) + '</td><td class="num">' + num(T.lines) + '</td><td class="num">' + qty(T.qty) + '</td><td class="num">' + num(T.value) + '</td>' + (WITH_COST ? '<td class="num">' + (T.costLines ? num(T.costValue - T.cost) : '—') + '</td>' : '') + '<td colspan="2"></td></tr></tfoot>';
 	}
 
+	// By sales case: one row per case with its items underneath, like the case > item pivot in the staff spreadsheet.
+	var CS = { sort: 'value', open: {}, show: 25, rows: [] };
+	function caseGroups(rows) {
+		var g = sumBy(rows, 'case', function (x, r) {
+			(x.items || (x.items = [])).push(r);
+			x.customer = r.customer; x.salesperson = r.salesperson; x.team = r.team; x.poDate = r.poDate; x.age = r.age;
+		});
+		var byCase = function (a, b) { return String(a.key).localeCompare(String(b.key), undefined, { numeric: true }); };
+		if (CS.sort === 'age') g.sort(function (a, b) { return (b.age == null ? -1 : b.age) - (a.age == null ? -1 : a.age) || b.value - a.value || byCase(a, b); });
+		else if (CS.sort === 'case') g.sort(byCase);
+		else g.sort(byValue);
+		g.forEach(function (x) { x.items.sort(function (a, b) { return b.value - a.value || String(a.stockid).localeCompare(String(b.stockid)); }); });
+		return g;
+	}
+	function renderCases(rows) {
+		if (rows) CS.rows = rows;
+		var t = el('t-cases'), more = el('cs-more');
+		var g = caseGroups(CS.rows);
+		el('po-cases-count').textContent = num(g.length) + ' case' + (g.length === 1 ? '' : 's');
+		if (!g.length) { t.innerHTML = '<tbody><tr><td class="po-empty">No pending orders match these filters.</td></tr></tbody>'; more.innerHTML = ''; el('cs-expand').style.display = 'none'; return; }
+		var shown = g.slice(0, CS.show);
+		var allOpen = shown.every(function (x) { return CS.open[x.key]; });
+		var exp = el('cs-expand');
+		exp.style.display = '';
+		exp.textContent = allOpen ? 'Close all' : 'Open all shown';
+		var cols = 9 + (WITH_COST ? 1 : 0);
+		var T = { lines: 0, qty: 0, value: 0, cost: 0, costValue: 0, costLines: 0 };
+		g.forEach(function (x) { T.lines += x.lines; T.qty += x.qty; T.value += x.value; T.cost += x.cost; T.costValue += x.costValue; T.costLines += x.costLines; });
+		var marginCell = function (lines, costLines, costValue, cost) {
+			return WITH_COST ? '<td class="num"' + (costLines < lines ? ' title="Cost known for ' + costLines + ' of ' + lines + ' lines"' : '') + '>' + (costLines ? num(costValue - cost) : '—') + '</td>' : '';
+		};
+		var head = '<thead><tr><th>Sales case</th><th>Customer</th><th>Salesperson</th><th>Team</th><th>PO date</th><th class="num">Age (days)</th><th class="num">Lines</th><th class="num">Pending qty</th><th class="num">Pending value</th>' + (WITH_COST ? '<th class="num">Margin</th>' : '') + '</tr></thead>';
+		var body = shown.map(function (x) {
+			var open = !!CS.open[x.key];
+			var h = '<tr class="po-case' + (open ? ' open' : '') + '" data-case="' + esc(x.key) + '"><td><button type="button" class="po-tog" aria-expanded="' + open + '" aria-label="' + (open ? 'Close' : 'Open') + ' case ' + esc(x.key) + '"><i class="fa fa-caret-' + (open ? 'down' : 'right') + '" aria-hidden="true"></i></button>' + caseLink(x.key) + '</td>' +
+				'<td>' + esc(x.customer) + '</td><td>' + esc(x.salesperson) + '</td><td class="nw"><span class="po-swatch" style="background:' + teamColor(x.team) + '"></span>' + esc(x.team) + '</td>' +
+				'<td class="nw">' + (x.poDate ? dmy(x.poDate) : '—') + '</td><td class="num">' + ageBadge(x.age) + '</td><td class="num">' + num(x.lines) + '</td><td class="num">' + qty(x.qty) + '</td><td class="num"><strong>' + num(x.value) + '</strong></td>' +
+				marginCell(x.lines, x.costLines, x.costValue, x.cost) + '</tr>';
+			if (open) x.items.forEach(function (r) {
+				h += '<tr class="po-sub"><td>' + esc(r.stockid) + '</td><td colspan="4">' + esc([r.brand, r.partNo, r.description].filter(function (v) { return v; }).join(' · ')) + '</td>' +
+					'<td class="num" colspan="2">' + qty(r.qtyPo) + ' ordered, ' + qty(r.qtyDc) + ' delivered · @ ' + num(r.unitPrice) + '</td><td class="num">' + qty(r.qtyPending) + '</td><td class="num">' + num(r.value) + '</td>' +
+					marginCell(1, r.cost == null ? 0 : 1, r.value, r.cost || 0) + '</tr>';
+			});
+			return h;
+		}).join('');
+		t.innerHTML = head + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="6">Total, ' + num(g.length) + ' case' + (g.length === 1 ? '' : 's') + '</td><td class="num">' + num(T.lines) + '</td><td class="num">' + qty(T.qty) + '</td><td class="num">' + num(T.value) + '</td>' + marginCell(T.lines, T.costLines, T.costValue, T.cost) + '</tr></tfoot>';
+		var left = g.length - shown.length;
+		more.innerHTML = left > 0 ? 'Showing ' + num(shown.length) + ' of ' + num(g.length) + ' cases. <button type="button" class="po-link-btn" data-more="25">Show ' + Math.min(25, left) + ' more</button>' + (left > 25 ? ' · <button type="button" class="po-link-btn" data-more="all">Show all</button>' : '') : '';
+	}
+
 	var LINE_COLS = [
 		{ k: 'case', t: 'Sales case', cls: 'nw', r: function (v, type) { return type === 'display' ? caseLink(v) : v; } },
 		{ k: 'poDate', t: 'PO date', cls: 'nw', r: function (v, type) { return type === 'display' ? (v ? dmy(v) : '—') : (v || ''); } },
@@ -557,6 +631,8 @@ include_once('../v3/includes/sidebar.php');
 		renderMatrix(rows);
 		renderCustomers(rows);
 		renderPeople(rows);
+		CS.show = 25;
+		renderCases(rows);
 		renderLines(rows);
 		syncUrl();
 	}
@@ -650,6 +726,25 @@ include_once('../v3/includes/sidebar.php');
 	});
 	['t-customers', 't-people'].forEach(function (id) {
 		el(id).addEventListener('click', function (e) { var tr = e.target.closest('tr.po-click'); if (tr) setFilter(tr.getAttribute('data-k'), tr.getAttribute('data-v')); });
+	});
+	el('t-cases').addEventListener('click', function (e) {
+		if (e.target.closest('a')) return; // the case number opens the case itself
+		var tr = e.target.closest('tr.po-case'); if (!tr) return;
+		var k = tr.getAttribute('data-case');
+		if (CS.open[k]) delete CS.open[k]; else CS.open[k] = 1;
+		renderCases();
+	});
+	el('cs-sort').addEventListener('change', function () { CS.sort = this.value; renderCases(); });
+	el('cs-expand').addEventListener('click', function () {
+		var shown = caseGroups(CS.rows).slice(0, CS.show);
+		var allOpen = shown.every(function (x) { return CS.open[x.key]; });
+		shown.forEach(function (x) { if (allOpen) delete CS.open[x.key]; else CS.open[x.key] = 1; });
+		renderCases();
+	});
+	el('cs-more').addEventListener('click', function (e) {
+		var m = e.target.getAttribute('data-more'); if (!m) return;
+		CS.show = m === 'all' ? Infinity : CS.show + 25;
+		renderCases();
 	});
 	el('po-refresh').addEventListener('click', load);
 	// Period: presets fill the dates; any change reloads from the ERP.
