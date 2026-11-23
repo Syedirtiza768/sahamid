@@ -857,6 +857,13 @@
         </a>
       </li>
       <?php } ?>
+      <?php if (userHasPermission($db, 'sales_dashboard') || userHasPermission($db, 'directorreports') || userHasPermission($db, 'sales_performance_view_all')) { ?>
+      <li class="<?php ecif($active == "sales_performance_dashboard", "active") ?>">
+        <a href="<?php echo $NewRootPath; ?>v2/salesPerformanceDashboard.php">
+          <i class="fa fa-bar-chart"></i> <span>Sales Performance</span>
+        </a>
+      </li>
+      <?php } ?>
       <?php if (userHasPermission($db, 'pending_orders_report')) { ?>
       <li class="<?php ecif($active == "pending_orders_dashboard", "active") ?>">
         <a href="<?php echo $NewRootPath; ?>v2/pendingOrdersDashboard.php">

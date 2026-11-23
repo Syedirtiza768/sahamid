@@ -1,0 +1,1061 @@
+<?php
+/**
+ * Sales Performance Dashboard
+ * -------------------------------------------------------------------------
+ * Management view of enquiries, quotations, POs received, delivery challans and
+ * follow-ups, week by week, team by team and weekday by weekday, with the weekly
+ * statistics (mean, median, standard deviation, z-score), calendar months and data
+ * checks laid out like the weekly commercial performance infographic.
+ *
+ * The server sends one row per document for the chosen weeks (?data=1, see
+ * includes/salesPerformanceDashData.php); every view and filter is worked out in the
+ * browser from those rows.
+ */
+
+$active = 'sales_performance_dashboard';
+$title = 'Sales Performance Dashboard';
+include_once('config.php'); // -> ../includes/session.inc : $db, $_SESSION, $NewRootPath
+include_once(__DIR__ . '/includes/salesPerformanceDashData.php');
+
+// Company-wide figures: the Sales Dashboard, director reports or the all-teams sales performance view.
+// userHasPermission() also passes '*' (admins).
+$allowed = userHasPermission($db, 'sales_dashboard') || userHasPermission($db, 'directorreports')
+	|| userHasPermission($db, 'sales_performance_view_all');
+if (!$allowed) {
+	if (isset($_GET['data'])) {
+		header('Content-Type: application/json; charset=utf-8');
+		http_response_code(403);
+		echo json_encode(['error' => 'forbidden']);
+	} else {
+		header('Location: ' . $NewRootPath . 'v2/reportLinks.php');
+	}
+	exit;
+}
+
+$weeksOptions = [4, 8, 13, 26];
+$P = sdPeriod($_GET['end'] ?? '', $_GET['weeks'] ?? 8);
+
+if (isset($_GET['data'])) {
+	header('Content-Type: application/json; charset=utf-8');
+	header('Cache-Control: no-store');
+	$payload = sdCompute($db, $P['from'], $P['to']);
+	$payload['period'] = $P;
+	$payload['generatedAt'] = date('Y-m-d H:i:s');
+	$json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
+	if ($json === false) {
+		http_response_code(500);
+		echo json_encode(['error' => 'The dashboard data could not be encoded.']);
+		exit;
+	}
+	echo $json;
+	exit;
+}
+
+include_once('../v3/includes/header.php');
+include_once('../v3/includes/sidebar.php');
+?>
+<link rel="stylesheet" href="<?php echo $NewRootPath; ?>v3/assets/salesPerformanceReport.css">
+<style>
+	#sd-app { --sd-navy: #12253f; --sd-navy-2: #1d3a5f; --sd-ink: #1b2a3a; --sd-ink-2: #4f5f70; --sd-muted: #7a8896; --sd-line: #e3e8ee; --sd-bg: #f3f6f9;
+		--sd-q: #1976d2; --sd-po: #13a073; --sd-dc: #e9a82a; --sd-focus: #7b5cc9; --sd-enq: #22a6c8; --sd-fu: #d0587e; --sd-warn: #b8382b; }
+	#sd-app .content { padding-top: 0; }
+	.sd-hero { background: var(--sd-navy); color: #fff; border-radius: 0 0 10px 10px; padding: 16px 20px; margin: 0 -15px 14px; display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; }
+	.sd-hero-title { flex: 1 1 320px; min-width: 0; }
+	.sd-eyebrow { color: #34c3e6; font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; }
+	.sd-hero h1 { margin: 2px 0 0; font-size: 26px; font-weight: 700; color: #fff; }
+	.sd-hero-sub { color: #c4d2e2; font-size: 13px; margin-top: 2px; }
+	.sd-hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+	.sd-hero-actions .btn { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); color: #fff; }
+	.sd-hero-actions .btn:hover, .sd-hero-actions .btn:focus { background: rgba(255,255,255,.2); color: #fff; }
+
+	.sd-filters { display: grid; grid-template-columns: 150px 120px minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+	.sd-filters label, .sd-filter-label { font-size: 11.5px; font-weight: 600; color: var(--sd-ink-2); margin-bottom: 3px; display: block; }
+	.sd-filters .form-control { height: 34px; padding: 6px 9px; }
+	.sd-teams { display: flex; flex-wrap: wrap; gap: 6px; }
+	.sd-team-chip { border: 1px solid #cdd6df; background: #fff; color: var(--sd-ink-2); border-radius: 15px; padding: 4px 11px 4px 8px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+	.sd-team-chip .sd-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+	.sd-team-chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+	.sd-filter-hint { font-size: 11.5px; color: var(--sd-muted); margin-top: 8px; }
+
+	.sd-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 2px solid var(--sd-line); margin: 4px 0 16px; }
+	.sd-tab { border: 0; background: none; padding: 9px 14px; font-size: 13px; font-weight: 600; color: var(--sd-ink-2); border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; }
+	.sd-tab:hover { color: var(--sd-ink); }
+	.sd-tab[aria-selected="true"] { color: var(--sd-q); border-bottom-color: var(--sd-q); }
+	.sd-tab .sd-badge { background: #fbe4e2; color: var(--sd-warn); border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+
+	.sd-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+	.sd-kpi { background: #fff; border: 1px solid var(--sd-line); border-radius: 12px; padding: 14px 16px 0; box-shadow: 0 2px 8px rgba(20,40,60,.04); min-width: 0; display: flex; flex-direction: column; }
+	.sd-kpi-label { font-size: 11.5px; font-weight: 700; color: var(--sd-ink-2); text-transform: uppercase; letter-spacing: .4px; }
+	.sd-kpi-value { font-size: 27px; font-weight: 700; color: var(--sd-ink); line-height: 1.2; margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	.sd-kpi-sub { font-size: 12px; color: var(--sd-muted); margin: 2px 0 12px; flex: 1; }
+	.sd-kpi-bar { height: 5px; border-radius: 3px; margin: 0 -16px; }
+	.sd-kpi-change { font-weight: 700; }
+	.sd-up { color: #12845c; } .sd-down { color: var(--sd-warn); }
+
+	.sd-grid { display: grid; gap: 16px; margin-bottom: 16px; }
+	.sd-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+	.sd-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.sd-card { background: #fff; border: 1px solid var(--sd-line); border-radius: 12px; box-shadow: 0 2px 8px rgba(20,40,60,.04); min-width: 0; padding: 14px 16px; }
+	.sd-card h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--sd-ink); }
+	.sd-card-sub { font-size: 12px; color: var(--sd-muted); margin: 2px 0 6px; }
+	.sd-card-foot { font-size: 12.5px; font-weight: 700; margin-top: 4px; }
+	.sd-card-foot.sd-muted { font-weight: 500; color: var(--sd-muted); }
+	.sd-chart { height: 240px; }
+	.sd-chart-sm { height: 200px; }
+	.sd-note { background: var(--sd-navy); color: #e8eef5; border-radius: 12px; padding: 14px 18px; font-size: 13.5px; line-height: 1.55; margin-bottom: 16px; }
+	.sd-note strong { color: #fff; }
+	.sd-section-title { font-size: 13px; font-weight: 700; color: var(--sd-ink-2); text-transform: uppercase; letter-spacing: .5px; margin: 6px 0 10px; }
+
+	.sd-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+	.sd-table th { background: var(--sd-navy); color: #fff; font-weight: 600; padding: 8px 9px; white-space: nowrap; text-align: right; }
+	.sd-table th:first-child, .sd-table td:first-child { text-align: left; }
+	.sd-table td { padding: 7px 9px; border-bottom: 1px solid #edf0f3; color: var(--sd-ink); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	.sd-table tbody tr:nth-child(even) td { background: #f5f8fb; }
+	.sd-table tr.sd-focus-row td { background: #efeafb !important; font-weight: 700; }
+	.sd-table tfoot td { font-weight: 700; border-top: 2px solid var(--sd-line); background: #f7f9fb; }
+	.sd-table td.sd-left, .sd-table th.sd-left { text-align: left; white-space: normal; }
+	.sd-table .sd-flag { color: var(--sd-warn); font-weight: 700; cursor: help; }
+	.sd-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+	.sd-heat { border-collapse: separate; border-spacing: 4px; width: 100%; font-size: 12px; }
+	.sd-heat th { color: var(--sd-muted); font-weight: 700; font-size: 11.5px; text-align: center; padding: 2px; }
+	.sd-heat th.sd-rowhead { text-align: right; padding-right: 8px; }
+	.sd-heat td { text-align: center; border-radius: 6px; padding: 10px 4px; font-weight: 700; color: var(--sd-ink); font-variant-numeric: tabular-nums; min-width: 52px; }
+	.sd-heat td.sd-na { color: #b2bcc6; font-weight: 500; background: repeating-linear-gradient(45deg, #f6f8fa, #f6f8fa 4px, #eef2f5 4px, #eef2f5 8px); }
+
+	.sd-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+	.sd-pill { border: 1px solid #cdd6df; background: #fff; border-radius: 16px; padding: 5px 13px; font-size: 12.5px; font-weight: 600; color: var(--sd-ink-2); cursor: pointer; }
+	.sd-pill[aria-pressed="true"] { background: var(--sd-navy); border-color: var(--sd-navy); color: #fff; }
+	.sd-inline-select { display: inline-block; width: auto; height: 30px; padding: 3px 8px; font-size: 12.5px; margin-left: 6px; }
+
+	.sd-checks li { margin-bottom: 10px; }
+	.sd-check-head { font-weight: 700; color: var(--sd-ink); }
+	.sd-check-ok { color: #12845c; }
+	.sd-err { background: #fdf3f2; border: 1px solid #f1c7c2; color: #8f2a1d; border-radius: 8px; padding: 10px 13px; margin-bottom: 14px; font-size: 13px; }
+	.sd-notes { background: #fffbea; border: 1px solid #f3e2a6; border-radius: 8px; padding: 9px 13px; margin-bottom: 14px; font-size: 12.5px; color: #6b5300; }
+	.sd-notes summary { cursor: pointer; font-weight: 600; }
+	.sd-notes ul { margin: 7px 0 2px 18px; padding: 0; }
+	.sd-loading { text-align: center; padding: 60px 0; color: var(--sd-muted); font-size: 14px; }
+	.sd-empty { color: var(--sd-muted); text-align: center; padding: 26px 10px; font-size: 13px; }
+	.sd-foot { font-size: 11.5px; color: var(--sd-muted); margin: 4px 2px 24px; }
+
+	@media (max-width: 1280px) { .sd-filters { grid-template-columns: 150px 120px 1fr 1fr; } .sd-filters > :last-child { grid-column: 1 / -1; } }
+	@media (max-width: 991px) {
+		.sd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.sd-grid-3, .sd-grid-2 { grid-template-columns: 1fr; }
+		.sd-filters { grid-template-columns: 1fr 1fr; } .sd-filters > div:nth-child(n+3) { grid-column: 1 / -1; }
+	}
+	@media (max-width: 520px) { .sd-kpis { grid-template-columns: 1fr; } .sd-kpi-value { font-size: 23px; } .sd-hero h1 { font-size: 22px; } }
+	@media print {
+		.main-sidebar, .main-header, .main-footer, .sd-hero-actions, .sd-filter-card, .sd-tabs { display: none !important; }
+		.content-wrapper { margin-left: 0 !important; }
+		.sd-view { display: block !important; break-before: page; }
+		.sd-card, .sd-kpi, .sd-note { break-inside: avoid; box-shadow: none; }
+		.sd-hero, .sd-note, .sd-table th, .sd-heat td, .sd-kpi-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+	}
+</style>
+
+<div class="content-wrapper sp-page" id="sd-app">
+	<section class="content">
+		<div class="sd-hero">
+			<div class="sd-hero-title">
+				<div class="sd-eyebrow">S.A. Hamid &amp; Co. · live ERP data</div>
+				<h1>Sales Performance Dashboard</h1>
+				<div class="sd-hero-sub" id="sd-hero-sub">Weekly, team, weekday and monthly view</div>
+			</div>
+			<div class="sd-hero-actions">
+				<button type="button" class="btn btn-sm" id="sd-refresh" title="Read the ERP again"><i class="fa fa-refresh"></i> Refresh</button>
+				<button type="button" class="btn btn-sm" id="sd-csv" title="Download every document behind these figures"><i class="fa fa-download"></i> CSV</button>
+				<button type="button" class="btn btn-sm" id="sd-print" title="Print every view"><i class="fa fa-print"></i> Print</button>
+				<a class="btn btn-sm" href="<?php echo $NewRootPath; ?>v3/salesPerformanceReport.php" title="Detailed Commercial Performance Report"><i class="fa fa-table"></i> Detailed report</a>
+			</div>
+		</div>
+
+		<div class="sp-filter-card sd-filter-card">
+			<div class="sd-filters">
+				<div><label for="f-end">Last week shown</label><input type="date" id="f-end" class="form-control" value="<?php echo htmlspecialchars($P['to']); ?>"></div>
+				<div><label for="f-weeks">Weeks</label>
+					<select id="f-weeks" class="form-control"><?php foreach ($weeksOptions as $w) { ?><option value="<?php echo $w; ?>"<?php echo $w === $P['weeks'] ? ' selected' : ''; ?>><?php echo $w; ?> weeks</option><?php } ?>
+					<?php if (!in_array($P['weeks'], $weeksOptions, true)) { ?><option value="<?php echo $P['weeks']; ?>" selected><?php echo $P['weeks']; ?> weeks</option><?php } ?></select></div>
+				<div><span class="sd-filter-label">Teams (click to include or leave out)</span><div class="sd-teams" id="f-teams"></div></div>
+				<div><label for="f-basis">Quotation value</label>
+					<select id="f-basis" class="form-control">
+						<option value="mixed">Without GST; line value where GST is not set</option>
+						<option value="net">Without GST only; leave out unclassified quotations</option>
+						<option value="raw">As entered on the quotation</option>
+					</select></div>
+				<div><label for="f-rev">Revised quotations</label>
+					<select id="f-rev" class="form-control"><option value="0">Shown separately</option><option value="1">Counted as quotations</option></select></div>
+			</div>
+			<div class="sd-filter-hint">Weeks run Monday to Sunday. The last week in the range is the <strong>focus week</strong> compared against the rest. Per-day rates count Monday to Saturday reporting days.</div>
+		</div>
+
+		<div id="sd-errors"></div>
+		<div id="sd-loading" class="sd-loading"><i class="fa fa-circle-o-notch fa-spin"></i> Reading enquiries, quotations, POs, DCs and follow-ups from the ERP…</div>
+
+		<div id="sd-content" style="display:none">
+			<div id="sd-notes"></div>
+			<div class="sd-tabs" role="tablist" id="sd-tabs">
+				<button type="button" class="sd-tab" role="tab" data-view="overview">Overview</button>
+				<button type="button" class="sd-tab" role="tab" data-view="weekly">Weekly</button>
+				<button type="button" class="sd-tab" role="tab" data-view="teams">Teams</button>
+				<button type="button" class="sd-tab" role="tab" data-view="weekdays">Weekdays</button>
+				<button type="button" class="sd-tab" role="tab" data-view="stats">Statistics</button>
+				<button type="button" class="sd-tab" role="tab" data-view="monthly">Monthly</button>
+				<button type="button" class="sd-tab" role="tab" data-view="people">Salespeople</button>
+				<button type="button" class="sd-tab" role="tab" data-view="checks">Data checks <span class="sd-badge" id="sd-check-count" style="display:none"></span></button>
+				<button type="button" class="sd-tab" role="tab" data-view="methods">Methods</button>
+			</div>
+
+			<!-- Overview -->
+			<div class="sd-view" data-view="overview">
+				<div class="sd-kpis" id="ov-kpis"></div>
+				<div class="sd-grid sd-grid-3">
+					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-q" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-q" style="color:var(--sd-q)"></div></div>
+					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-po" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-po" style="color:var(--sd-po)"></div></div>
+					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-dc" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-dc" style="color:var(--sd-dc)"></div></div>
+				</div>
+				<div class="sd-note" id="ov-note"></div>
+			</div>
+
+			<!-- Weekly -->
+			<div class="sd-view" data-view="weekly">
+				<div class="sd-section-title">Weekly management scorecard</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="wk-table"></table></div></div>
+				<div class="sd-kpis" id="wk-changes" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+				<div class="sd-note" id="wk-note"></div>
+				<div class="sd-section-title">Quotation, PO and DC value trends</div>
+				<div class="sd-grid sd-grid-3">
+					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-q" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-q"></div></div>
+					<div class="sd-card"><h3>Purchase-order value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-po" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-po"></div></div>
+					<div class="sd-card"><h3>Delivery-challan value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-dc" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-dc"></div></div>
+				</div>
+				<div class="sd-note" id="wk-trend-note"></div>
+				<div class="sd-section-title">Running commercial value</div>
+				<div class="sd-grid sd-grid-3">
+					<div class="sd-card"><h3>Cumulative quote value</h3><div class="sd-card-foot" id="cu-f-q" style="color:var(--sd-q)"></div><div id="cu-c-q" class="sd-chart"></div></div>
+					<div class="sd-card"><h3>Cumulative PO value</h3><div class="sd-card-foot" id="cu-f-po" style="color:var(--sd-po)"></div><div id="cu-c-po" class="sd-chart"></div></div>
+					<div class="sd-card"><h3>Cumulative DC value</h3><div class="sd-card-foot" id="cu-f-dc" style="color:var(--sd-dc)"></div><div id="cu-c-dc" class="sd-chart"></div></div>
+				</div>
+				<div class="sd-note">Cumulative curves show scale, not conversion. A week's POs and DCs mostly come from quotations made in earlier weeks, so same-week ratios are only a rough guide.</div>
+			</div>
+
+			<!-- Teams -->
+			<div class="sd-view" data-view="teams">
+				<div class="sd-section-title" id="tm-title-all">Performance by team</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="tm-table"></table></div></div>
+				<div class="sd-grid sd-grid-3">
+					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-q" class="sd-chart-sm"></div></div>
+					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-po" class="sd-chart-sm"></div></div>
+					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-dc" class="sd-chart-sm"></div></div>
+				</div>
+				<div class="sd-note" id="tm-note"></div>
+				<div class="sd-section-title" id="tm-title-focus">Focus week by team</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="tf-table"></table></div></div>
+				<div class="sd-kpis" id="tf-leaders" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+				<div class="sd-note" id="tf-note"></div>
+				<div class="sd-section-title">Team weekly trend</div>
+				<div class="sd-pills" id="tt-pills"></div>
+				<div class="sd-kpis" id="tt-kpis"></div>
+				<div class="sd-grid sd-grid-3">
+					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-q" class="sd-chart-sm"></div></div>
+					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-po" class="sd-chart-sm"></div></div>
+					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-dc" class="sd-chart-sm"></div></div>
+				</div>
+				<div class="sd-note" id="tt-note"></div>
+			</div>
+
+			<!-- Weekdays -->
+			<div class="sd-view" data-view="weekdays">
+				<div class="sd-pills" id="wd-pills"></div>
+				<div class="sd-grid sd-grid-2">
+					<div class="sd-card"><h3 id="wd-h-count">Count</h3><div class="table-responsive"><table class="sd-heat" id="wd-count"></table></div></div>
+					<div class="sd-card"><h3 id="wd-h-value">Value</h3><div class="table-responsive"><table class="sd-heat" id="wd-value"></table></div></div>
+				</div>
+				<div class="sd-note" id="wd-note"></div>
+				<div class="sd-section-title" id="wd-base-title">Weekday baseline versus focus week</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="wd-base"></table></div></div>
+				<div class="sd-note">Reading rule: z is how many standard deviations the focus week sits above (+) or below (−) that weekday's mean across the weeks shown. Beyond ±2 is extraordinary.</div>
+			</div>
+
+			<!-- Statistics -->
+			<div class="sd-view" data-view="stats">
+				<div class="sd-section-title" id="st-title">Weekly distribution and focus-week position</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="st-table"></table></div></div>
+				<div class="sd-note" id="st-note"></div>
+			</div>
+
+			<!-- Monthly -->
+			<div class="sd-view" data-view="monthly">
+				<div class="sd-kpis" id="mo-kpis"></div>
+				<div class="sd-grid sd-grid-3">
+					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-q" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-q"></div></div>
+					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-po" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-po"></div></div>
+					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-dc" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-dc"></div></div>
+				</div>
+				<div class="sd-note" id="mo-note"></div>
+				<div class="sd-section-title">Team performance by month</div>
+				<div class="sd-pills" id="mo-pills"></div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="mo-table"></table></div></div>
+			</div>
+
+			<!-- Salespeople -->
+			<div class="sd-view" data-view="people">
+				<div class="sd-pills" id="pp-pills"></div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="pp-table"></table></div></div>
+			</div>
+
+			<!-- Data checks -->
+			<div class="sd-view" data-view="checks">
+				<div class="sd-section-title">Source and exception checks</div>
+				<div class="sd-card" style="margin-bottom:16px"><ul class="sd-checks" id="ck-list" style="padding-left:18px;margin:4px 0"></ul></div>
+				<div class="sd-section-title">Possible duplicate quotations</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="ck-dups"></table></div></div>
+				<div class="sd-section-title">Single documents that drive a large share of a week</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="ck-big"></table></div></div>
+				<div class="sd-note">Principle: figures are the ERP documents as saved. Nothing is changed here; anything unusual is listed so it can be reviewed, and excluded only through an approved adjustment in the Commercial Performance Report.</div>
+			</div>
+
+			<!-- Methods -->
+			<div class="sd-view" data-view="methods">
+				<div class="sd-section-title">Formulas and classification rules</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table">
+					<thead><tr><th class="sd-left">Measure</th><th class="sd-left">Formula</th><th class="sd-left">Control</th></tr></thead>
+					<tbody>
+						<tr><td class="sd-left">Period total</td><td class="sd-left">Sum of document values in the period</td><td class="sd-left">Value exclusions only through approved adjustments; counts are kept</td></tr>
+						<tr><td class="sd-left">Daily rate</td><td class="sd-left">Period total ÷ reporting days</td><td class="sd-left">Reporting days are Monday to Saturday plus approved calendar changes, never calendar days</td></tr>
+						<tr><td class="sd-left">Mean</td><td class="sd-left">Σx ÷ n</td><td class="sd-left">Uses every week shown, the focus week included</td></tr>
+						<tr><td class="sd-left">Median</td><td class="sd-left">Middle value after sorting</td><td class="sd-left">For an even number of weeks, the average of the two middle values</td></tr>
+						<tr><td class="sd-left">Population SD</td><td class="sd-left">√(Σ(x − mean)² ÷ n)</td><td class="sd-left">Population, not sample, standard deviation</td></tr>
+						<tr><td class="sd-left">Z-score</td><td class="sd-left">(focus week − mean) ÷ SD</td><td class="sd-left">Shown as n/a when SD is 0</td></tr>
+						<tr><td class="sd-left">Extraordinary</td><td class="sd-left">|z| &gt; 2</td><td class="sd-left">Above: z &gt; 2; below: z &lt; −2</td></tr>
+						<tr><td class="sd-left">Value share</td><td class="sd-left">Team value ÷ value of the teams shown</td><td class="sd-left">Changes with the team selection</td></tr>
+						<tr><td class="sd-left">Week-on-week change</td><td class="sd-left">(focus week − previous week) ÷ previous week</td><td class="sd-left">Shown as n/a when the previous week is 0</td></tr>
+					</tbody></table></div></div>
+				<div class="sd-section-title">Where each figure comes from</div>
+				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table">
+					<thead><tr><th class="sd-left">Figure</th><th class="sd-left">ERP rule</th><th class="sd-left">Same as</th></tr></thead>
+					<tbody>
+						<tr><td class="sd-left">Enquiry</td><td class="sd-left">A recorded “enquiry received” event, else the sales case’s enquiry date (opening date when blank)</td><td class="sd-left">Commercial Performance Report</td></tr>
+						<tr><td class="sd-left">Quotation</td><td class="sd-left">Each saved quotation by its date, first option only. Value without GST by the quotation’s GST setting (the value-basis filter decides what to do when it is not set), less any approved exclusion. A revision is counted separately unless the filter says otherwise.</td><td class="sd-left">Commercial Performance Report</td></tr>
+						<tr><td class="sd-left">PO received</td><td class="sd-left">The date the PO file was attached to the sales case, else the first recorded customer PO. Value = the case’s order confirmation value (first option, without GST).</td><td class="sd-left">Sales Executive Report, My Sales Activity</td></tr>
+						<tr><td class="sd-left">Delivery challan</td><td class="sd-left">Each DC by its date, first option only, without GST, less any approved exclusion (for example a pass-through order)</td><td class="sd-left">Commercial Performance Report</td></tr>
+						<tr><td class="sd-left">Follow-up</td><td class="sd-left">Follow-ups recorded in My Sales Activity and not voided</td><td class="sd-left">Commercial Performance Report</td></tr>
+						<tr><td class="sd-left">Team</td><td class="sd-left">The salesperson’s team in Sales Team Groups today; people in no team or several are “Unassigned”</td><td class="sd-left">Pending Orders Dashboard</td></tr>
+					</tbody></table></div></div>
+			</div>
+
+			<div class="sd-foot" id="sd-foot"></div>
+		</div>
+	</section>
+</div>
+
+<script>
+(function () {
+	'use strict';
+	var ROOT = <?php echo json_encode($NewRootPath); ?>;
+	var C = { q: '#1976d2', po: '#13a073', dc: '#e9a82a', focus: '#7b5cc9', enq: '#22a6c8', fu: '#d0587e', grey: '#9aa5b1' };
+	var TEAM_SERIES = ['#1976d2', '#13a073', '#22b2d6', '#e9a82a', '#7b5cc9', '#d0587e', '#eb6834', '#008300'];
+	var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+	var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	var VIEWS = ['overview', 'weekly', 'teams', 'weekdays', 'stats', 'monthly', 'people', 'checks', 'methods'];
+
+	var D = null, ROWS = [], TEAMS = [], TEAM_COLOR = {}, WEEKS = [], charts = {};
+	var S = { view: 'overview', off: {}, basis: 'mixed', rev: false, team: null, wdMetric: 'q', month: null, ppScope: 'all' };
+
+	function el(id) { return document.getElementById(id); }
+	function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+	function num(n, d) { return n == null ? '—' : Number(n).toLocaleString('en-US', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 }); }
+	function m2(v) { return v == null ? '—' : (v / 1e6).toFixed(2); }
+	function m3(v) { return v == null ? '—' : (v / 1e6).toFixed(3); }
+	function pkrM(v, d) { return v == null ? '—' : 'PKR ' + (v / 1e6).toFixed(d == null ? 2 : d) + 'M'; }
+	function pct(v, signed) { if (v == null || !isFinite(v)) return 'n/a'; var s = Math.round(v * 100); return (signed && s > 0 ? '+' : '') + s + '%'; }
+	function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+	function parse(s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+	function addDays(s, n) { var d = parse(s); d.setDate(d.getDate() + n); return iso(d); }
+	function weekStart(s) { var d = parse(s), n = (d.getDay() + 6) % 7; d.setDate(d.getDate() - n); return iso(d); }
+	function isoWeek(s) { var d = parse(s); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); var y = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - y) / 864e5 - 3 + (y.getDay() + 6) % 7) / 7); }
+	function dm(s) { var d = parse(s); return d.getDate() + ' ' + MONTHS[d.getMonth()]; }
+	function teamShort(t) {
+		var s = String(t).replace(/^Team\s+/i, '');
+		return s === s.toUpperCase() && /[A-Z]{3}/.test(s) ? s.toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : s;
+	}
+	function plural(n, word) { return num(n) + ' ' + word + (n === 1 ? '' : 's'); }
+	var LOWER = { enq: 'enquiry', q: 'quotation', rq: 'revised quotation', po: 'PO', dc: 'DC', fu: 'follow-up' };
+	function caseLink(ref) { return ref ? '<a href="' + ROOT + 'salescase/salescaseview.php?salescaseref=' + encodeURIComponent(ref) + '" target="_blank" rel="noopener">' + esc(ref) + '</a>' : ''; }
+	function rgb(hex) { var h = hex.replace('#', ''); return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)]; }
+	function alpha(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+	function darker(hex) { return '#' + rgb(hex).map(function (v) { return ('0' + Math.round(v * 0.82).toString(16)).slice(-2); }).join(''); }
+	function list(names) { return names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]; }
+
+	/* ------------------------------------------------------------ measures */
+	// Each measure: how to pick its rows, and whether it has a value.
+	var MEASURES = {
+		enq: { label: 'Enquiries', short: 'Enq.', color: C.enq, value: false },
+		q: { label: 'Quotations', short: 'Quotes', color: C.q, value: true },
+		rq: { label: 'Revised quotations', short: 'Revised', color: '#5c9ee3', value: true },
+		po: { label: 'POs received', short: 'POs', color: C.po, value: true },
+		dc: { label: 'Delivery challans', short: 'DCs', color: C.dc, value: true },
+		fu: { label: 'Follow-ups', short: 'Follow-ups', color: C.fu, value: false }
+	};
+	function metricOf(r) { return (S.rev && r.metric === 'rq') ? 'q' : r.metric; }
+	function valueOf(r) {
+		if (r.metric === 'q' || r.metric === 'rq') {
+			if (S.basis === 'raw') return r.raw;
+			if (S.basis === 'net') return r.value;
+			return r.value != null ? r.value : r.raw;
+		}
+		return r.value;
+	}
+	function blank() { return { enq: { n: 0, v: 0 }, q: { n: 0, v: 0 }, rq: { n: 0, v: 0 }, po: { n: 0, v: 0 }, dc: { n: 0, v: 0 }, fu: { n: 0, v: 0 } }; }
+	function add(b, r) { var m = metricOf(r), v = valueOf(r); b[m].n++; if (v != null) b[m].v += v; }
+	function visible() { return ROWS.filter(function (r) { return !S.off[r.team]; }); }
+	function shownTeams() { return TEAMS.filter(function (t) { return !S.off[t]; }); }
+
+	/** Follow-ups exist only from the capture start; weeks before it have no figure rather than zero. */
+	function fuKnown(wk) { return !D.followupStart || addDays(wk, 6) >= D.followupStart; }
+	function fuPartial(wk) { return D.followupStart && wk < D.followupStart && addDays(wk, 6) >= D.followupStart; }
+
+	function byWeek(rows) {
+		var m = {};
+		WEEKS.forEach(function (w) { m[w.start] = blank(); });
+		rows.forEach(function (r) { if (m[r.wk]) add(m[r.wk], r); });
+		return m;
+	}
+	function byTeam(rows) {
+		var m = {};
+		shownTeams().forEach(function (t) { m[t] = blank(); });
+		rows.forEach(function (r) { if (m[r.team]) add(m[r.team], r); });
+		return m;
+	}
+	function series(wm, metric, field) { return WEEKS.map(function (w) { return wm[w.start][metric][field || 'v']; }); }
+
+	/* ------------------------------------------------------------ statistics */
+	function mean(a) { return a.length ? a.reduce(function (s, x) { return s + x; }, 0) / a.length : null; }
+	function median(a) { if (!a.length) return null; var s = a.slice().sort(function (x, y) { return x - y; }), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; }
+	function sd(a) { var m = mean(a); return a.length ? Math.sqrt(a.reduce(function (s, x) { return s + (x - m) * (x - m); }, 0) / a.length) : null; }
+	function zOf(x, a) { var s = sd(a); return (s == null || s === 0 || x == null) ? null : (x - mean(a)) / s; }
+	function position(z) {
+		if (z == null) return 'n/a';
+		if (z > 2) return 'Extraordinary, above';
+		if (z < -2) return 'Extraordinary, below';
+		if (Math.abs(z) < 0.005) return 'At mean';
+		return z > 0 ? 'Above mean' : 'Below mean';
+	}
+	function zText(z) { return z == null ? 'n/a' : (z > 0 ? '+' : z < 0 ? '−' : '') + Math.abs(z).toFixed(2); }
+	function change(cur, prev) { return prev ? (cur - prev) / prev : null; }
+
+	/* ------------------------------------------------------------ calendar */
+	function isWorkday(s) {
+		var o = D.calendar && D.calendar[s];
+		if (o) return o.workday;
+		return parse(s).getDay() !== 0;
+	}
+	function reportingDays(from, to) {
+		var n = 0, d = from;
+		while (d <= to) { if (isWorkday(d)) n++; d = addDays(d, 1); }
+		return n;
+	}
+
+	/* ------------------------------------------------------------ charts */
+	function chart(id, cfg) {
+		if (charts[id]) { try { charts[id].destroy(); } catch (e) {} charts[id] = null; }
+		if (!window.Highcharts) { el(id).innerHTML = '<div class="sd-empty">Charts are not available on this page.</div>'; return; }
+		cfg.credits = { enabled: false };
+		cfg.title = { text: null };
+		cfg.legend = cfg.legend || { enabled: false };
+		cfg.chart = Object.assign({ style: { fontFamily: 'inherit' }, spacing: [14, 6, 4, 2], backgroundColor: 'transparent' }, cfg.chart || {});
+		charts[id] = Highcharts.chart(id, cfg);
+	}
+	var XAXIS = { lineColor: '#d5dbe1', tickLength: 0, labels: { autoRotation: false, style: { color: '#6b7a89', fontSize: '11px', fontWeight: '700', textOverflow: 'none' } } };
+	function yAxis(extra) { return Object.assign({ title: { text: null }, gridLineColor: '#e8edf2', labels: { enabled: false }, min: 0 }, extra || {}); }
+	function weekCats() { return WEEKS.map(function (w) { return w.label; }); }
+	function weekTip(metricLabel) {
+		return function () {
+			var w = WEEKS[this.point.index] || {};
+			return '<b>' + esc(w.label || this.x) + '</b> · ' + esc(w.range || '') + (w.partial ? ' (to date)' : '') + '<br>' + esc(metricLabel) + ': <b>' + pkrM(this.y * 1e6, 2) + '</b>';
+		};
+	}
+	function lineChart(id, values, color, label) {
+		chart(id, {
+			chart: { type: 'line' }, xAxis: Object.assign({ categories: weekCats() }, XAXIS), yAxis: yAxis(),
+			tooltip: { useHTML: true, formatter: weekTip(label) },
+			plotOptions: { series: { color: color, lineWidth: 3, marker: { radius: 5, symbol: 'circle' }, dataLabels: { enabled: true, format: '{y:.1f}', style: { color: color, fontWeight: '700', fontSize: '11px', textOutline: '2px #fff' } } } },
+			series: [{ name: label, data: values.map(function (v) { return Math.round(v / 1e4) / 100; }) }]
+		});
+	}
+	function barChart(id, cats, values, colors, label, extra) {
+		var meanV = extra && extra.mean, medV = extra && extra.median;
+		var lines = [];
+		if (meanV != null) lines.push({ value: meanV / 1e6, color: '#12253f', dashStyle: 'Dash', width: 1.5, zIndex: 5, label: { text: 'Mean ' + (meanV / 1e6).toFixed(1), align: 'right', style: { fontSize: '10.5px', color: '#12253f', fontWeight: '700' } } });
+		if (medV != null) lines.push({ value: medV / 1e6, color: '#8a97a5', dashStyle: 'ShortDot', width: 1.5, zIndex: 5, label: { text: 'Median ' + (medV / 1e6).toFixed(1), align: 'left', style: { fontSize: '10.5px', color: '#6b7a89' } } });
+		chart(id, {
+			chart: { type: 'column' }, xAxis: Object.assign({ categories: cats }, XAXIS),
+			yAxis: yAxis({ plotLines: lines }),
+			tooltip: { useHTML: true, formatter: extra && extra.tip ? extra.tip : function () { return '<b>' + esc(this.x) + '</b><br>' + esc(label) + ': <b>' + pkrM(this.y * 1e6, 2) + '</b>'; } },
+			plotOptions: { column: { borderRadius: 4, borderWidth: 0, maxPointWidth: 34, pointPadding: .08, groupPadding: .1, minPointLength: 2,
+				dataLabels: { enabled: true, format: '{y:.1f}', style: { color: '#1b2a3a', fontWeight: '700', fontSize: '11px', textOutline: 'none' } } } },
+			series: [{ name: label, data: values.map(function (v, i) { return { y: Math.round(v / 1e4) / 100, color: Array.isArray(colors) ? colors[i] : colors }; }) }]
+		});
+	}
+
+	/* ------------------------------------------------------------ shared pieces */
+	function kpi(label, value, sub, color, title) {
+		return '<div class="sd-kpi"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="sd-kpi-label">' + esc(label) + '</div><div class="sd-kpi-value">' + value + '</div><div class="sd-kpi-sub">' + sub + '</div><div class="sd-kpi-bar" style="background:' + color + '"></div></div>';
+	}
+	// The leading team for a measure. "Unassigned" is not a team, so it only leads when it is all that is shown.
+	function leaderOf(tm, metric) {
+		var best = null, keys = Object.keys(tm);
+		if (keys.length > 1) keys = keys.filter(function (t) { return t !== 'Unassigned'; });
+		keys.forEach(function (t) { var v = metric === 'fu' || metric === 'enq' ? tm[t][metric].n : tm[t][metric].v; if (v > 0 && (!best || v > best.v)) best = { team: t, v: v }; });
+		return best;
+	}
+	function focus() { return WEEKS[WEEKS.length - 1]; }
+	function prev() { return WEEKS.length > 1 ? WEEKS[WEEKS.length - 2] : null; }
+	function weekName(w) { return w ? w.label + (w.partial ? ' (to date)' : '') : ''; }
+
+	function qLabel() { return S.rev ? 'quotations and revisions' : 'quotations'; }
+
+	/* ------------------------------------------------------------ views */
+	function renderOverview(rows, wm) {
+		var tot = blank();
+		rows.forEach(function (r) { add(tot, r); });
+		var f = focus(), fw = wm[f.start];
+		el('ov-kpis').innerHTML =
+			kpi('Quotation value', pkrM(tot.q.v), num(tot.q.n) + ' ' + qLabel() + (S.rev ? '' : ' · ' + num(tot.rq.n) + ' revisions not included'), C.q, pkrM(tot.q.v, 3)) +
+			kpi('PO value', pkrM(tot.po.v), num(tot.po.n) + ' purchase orders received', C.po, pkrM(tot.po.v, 3)) +
+			kpi('DC value', pkrM(tot.dc.v), num(tot.dc.n) + ' delivery challans' + (excludedTotal('dc') ? ' · approved exclusions applied' : ''), C.dc, pkrM(tot.dc.v, 3)) +
+			kpi(weekName(f) + ' quoted', pkrM(fw.q.v), esc(f.range) + ' · ' + num(fw.q.n) + ' ' + qLabel(), C.focus, pkrM(fw.q.v, 3));
+		lineChart('ov-c-q', series(wm, 'q'), C.q, 'Quotation value');
+		lineChart('ov-c-po', series(wm, 'po'), C.po, 'PO value');
+		lineChart('ov-c-dc', series(wm, 'dc'), C.dc, 'DC value');
+		el('ov-f-q').textContent = f.label + ': ' + pkrM(fw.q.v);
+		el('ov-f-po').textContent = f.label + ': ' + pkrM(fw.po.v);
+		el('ov-f-dc').textContent = f.label + ': ' + pkrM(fw.dc.v);
+
+		var tm = byTeam(rows.filter(function (r) { return r.wk === f.start; }));
+		var leads = {};
+		[['q', 'quoted value'], ['po', 'PO value'], ['dc', 'DC value'], ['fu', 'follow-up activity']].forEach(function (x) {
+			if (x[0] === 'fu' && !fuKnown(f.start)) return;
+			var l = leaderOf(tm, x[0]); if (!l) return;
+			(leads[l.team] = leads[l.team] || []).push(x[1]);
+		});
+		var parts = Object.keys(leads).map(function (t) { return esc(teamShort(t)) + ' leads ' + list(leads[t]); });
+		el('ov-note').innerHTML = '<strong>' + esc(weekName(f)) + '</strong> produced <strong>' + pkrM(fw.q.v) + '</strong> in quotations, <strong>' + pkrM(fw.po.v) + '</strong> in purchase orders received and <strong>' + pkrM(fw.dc.v) + '</strong> in delivery challans.' +
+			(parts.length > 1 || shownTeams().length > 1 ? ' ' + list(parts) + '.' : '');
+	}
+
+	function renderWeekly(rows, wm) {
+		var f = focus(), p = prev();
+		var cols = [['enq', 'n', 'Enq.'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M']];
+		if (!S.rev) cols.push(['rq', 'n', 'Revised'], ['rq', 'v', 'Revised M']);
+		cols.push(['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M'], ['fu', 'n', 'Follow-ups']);
+		var tot = blank();
+		var body = WEEKS.map(function (w) {
+			var b = wm[w.start];
+			['enq', 'q', 'rq', 'po', 'dc', 'fu'].forEach(function (m) { tot[m].n += b[m].n; tot[m].v += b[m].v; });
+			return '<tr' + (w === f ? ' class="sd-focus-row"' : '') + '><td>' + esc(w.label) + ' <span style="color:var(--sd-muted);font-weight:500">' + esc(w.range) + '</span>' + (w.partial ? ' <span class="sd-flag" title="Week still in progress">*</span>' : '') + '</td>' +
+				cols.map(function (c) {
+					if (c[0] === 'fu' && !fuKnown(w.start)) return '<td title="Follow-ups were not recorded in the ERP yet">—</td>';
+					var v = b[c[0]][c[1]];
+					return '<td>' + (c[1] === 'v' ? m2(v) : num(v)) + (c[0] === 'fu' && fuPartial(w.start) ? ' <span class="sd-flag" title="Recording started mid-week">*</span>' : '') + '</td>';
+				}).join('') + '</tr>';
+		}).join('');
+		el('wk-table').innerHTML = '<thead><tr><th>Week</th>' + cols.map(function (c) { return '<th>' + esc(c[2]) + '</th>'; }).join('') + '</tr></thead><tbody>' + body + '</tbody>' +
+			'<tfoot><tr><td>Total</td>' + cols.map(function (c) { return '<td>' + (c[1] === 'v' ? m2(tot[c[0]].v) : num(tot[c[0]].n)) + '</td>'; }).join('') + '</tr></tfoot>';
+
+		var fw = wm[f.start], pw = p ? wm[p.start] : null;
+		var ch = function (m) { return pw ? change(fw[m].v, pw[m].v) : null; };
+		var card = function (m, label, color) {
+			var c = ch(m);
+			return kpi(f.label + ' ' + label + ' change', '<span class="' + (c == null ? '' : c >= 0 ? 'sd-up' : 'sd-down') + '">' + pct(c, true) + '</span>', p ? 'Versus ' + esc(p.label) + ' value (' + pkrM(pw[m].v) + ' → ' + pkrM(fw[m].v) + ')' : 'No earlier week in range', color);
+		};
+		el('wk-changes').innerHTML = card('q', 'quote', C.q) + card('po', 'PO', C.po) + card('dc', 'DC', C.dc);
+		var word = function (c) { return c == null ? 'could not be compared' : (c >= 0 ? 'rose ' : 'fell ') + Math.abs(Math.round(c * 100)) + '%'; };
+		el('wk-note').innerHTML = p ? 'Management reading: quotation value <strong>' + word(ch('q')) + '</strong>, PO value <strong>' + word(ch('po')) + '</strong> and DC value <strong>' + word(ch('dc')) + '</strong> versus ' + esc(p.label) + '. ' +
+			esc(weekName(f)) + ' had ' + num(fw.enq.n) + ' enquiries and ' + num(fw.q.n) + ' ' + qLabel() + (fw.q.n ? ', an average of ' + pkrM(fw.q.v / fw.q.n) + ' per quotation' : '') + '.' : 'Only one week is shown, so there is nothing to compare with.';
+
+		var stats = {};
+		['q', 'po', 'dc'].forEach(function (m) {
+			var vals = series(wm, m);
+			stats[m] = { mean: mean(vals), median: median(vals), z: zOf(fw[m].v, vals) };
+			var colors = WEEKS.map(function (w) { return w === f ? darker(MEASURES[m].color) : MEASURES[m].color; });
+			barChart('wk-c-' + m, weekCats(), vals, colors, MEASURES[m].label, { mean: stats[m].mean, median: stats[m].median, tip: weekTip(MEASURES[m].label + ' value') });
+			el('wk-s-' + m).innerHTML = '<strong style="color:var(--sd-ink)">Mean ' + pkrM(stats[m].mean) + '</strong> · Median ' + pkrM(stats[m].median);
+		});
+		var rel = function (m, label) {
+			var z = stats[m].z;
+			if (z == null) return label + ' has no spread to compare';
+			if (Math.abs(z) < 0.25) return label + ' is near the ' + WEEKS.length + '-week mean';
+			return label + ' is ' + (z > 0 ? 'above' : 'below') + ' the ' + WEEKS.length + '-week mean' + (Math.abs(z) > 2 ? ' (extraordinary, z ' + zText(z) + ')' : '');
+		};
+		el('wk-trend-note').innerHTML = esc(f.label) + ' ' + rel('q', 'quotation value') + ', ' + rel('po', 'PO value') + ' and ' + rel('dc', 'DC value') + '.';
+
+		['q', 'po', 'dc'].forEach(function (m) {
+			var run = 0, cum = series(wm, m).map(function (v) { run += v; return run; });
+			el('cu-f-' + m).textContent = 'Closing: ' + pkrM(run);
+			chart('cu-c-' + m, {
+				chart: { type: 'line' }, xAxis: Object.assign({ categories: weekCats() }, XAXIS), yAxis: yAxis(),
+				tooltip: { useHTML: true, formatter: weekTip('Cumulative ' + MEASURES[m].label.toLowerCase()) },
+				plotOptions: { series: { color: MEASURES[m].color, lineWidth: 3, marker: { radius: 5, symbol: 'circle' }, dataLabels: { enabled: true, formatter: function () { return this.y >= 100 ? Math.round(this.y) : this.y.toFixed(1); }, style: { color: MEASURES[m].color, fontWeight: '700', fontSize: '11px', textOutline: '2px #fff' } } } },
+				series: [{ data: cum.map(function (v) { return Math.round(v / 1e4) / 100; }) }]
+			});
+		});
+	}
+
+	function teamTable(tm, withFu, fuOk) {
+		var cols = [['enq', 'n', 'Enquiries'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M'], ['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M']];
+		if (withFu) cols.push(['fu', 'n', 'Follow-ups']);
+		var tot = blank();
+		var teams = shownTeams();
+		var body = teams.map(function (t) {
+			var b = tm[t];
+			Object.keys(tot).forEach(function (m) { tot[m].n += b[m].n; tot[m].v += b[m].v; });
+			return '<tr><td><span class="sd-swatch" style="background:' + TEAM_COLOR[t] + '"></span>' + esc(t) + '</td>' + cols.map(function (c) {
+				if (c[0] === 'fu' && !fuOk) return '<td>—</td>';
+				return '<td>' + (c[1] === 'v' ? m3(b[c[0]].v) : num(b[c[0]].n)) + '</td>';
+			}).join('') + '</tr>';
+		}).join('');
+		return '<thead><tr><th>Team</th>' + cols.map(function (c) { return '<th>' + esc(c[2]) + '</th>'; }).join('') + '</tr></thead><tbody>' + body + '</tbody>' +
+			(teams.length > 1 ? '<tfoot><tr><td>Total</td>' + cols.map(function (c) { return '<td>' + (c[0] === 'fu' && !fuOk ? '—' : c[1] === 'v' ? m3(tot[c[0]].v) : num(tot[c[0]].n)) + '</td>'; }).join('') + '</tr></tfoot>' : '');
+	}
+
+	function renderTeams(rows, wm) {
+		var f = focus(), teams = shownTeams();
+		var first = WEEKS[0];
+		el('tm-title-all').textContent = WEEKS.length + '-week performance by team · ' + first.label + '–' + f.label;
+		var tm = byTeam(rows);
+		el('tm-table').innerHTML = teamTable(tm, true, WEEKS.some(function (w) { return fuKnown(w.start); }));
+		var cats = teams.map(teamShort), colors = teams.map(function (t) { return TEAM_COLOR[t]; });
+		['q', 'po', 'dc'].forEach(function (m) { barChart('tm-c-' + m, cats, teams.map(function (t) { return tm[t][m].v; }), colors, MEASURES[m].label + ' value'); });
+		var lq = leaderOf(tm, 'q'), lpo = leaderOf(tm, 'po'), ldc = leaderOf(tm, 'dc');
+		el('tm-note').innerHTML = teams.length < 2 ? 'Only one team is selected.' :
+			'Across ' + esc(first.label) + '–' + esc(f.label) + ', ' + (lq ? '<strong>' + esc(teamShort(lq.team)) + '</strong> leads quotation value' : 'no team has quotation value') +
+			(lpo ? ', <strong>' + esc(teamShort(lpo.team)) + '</strong> leads PO value' : '') + (ldc ? ' and <strong>' + esc(teamShort(ldc.team)) + '</strong> leads DC value' : '') + '.';
+
+		el('tm-title-focus').textContent = weekName(f) + ' team performance · ' + f.range;
+		var fRows = rows.filter(function (r) { return r.wk === f.start; });
+		var ft = byTeam(fRows), fTot = blank();
+		fRows.forEach(function (r) { add(fTot, r); });
+		el('tf-table').innerHTML = teamTable(ft, true, fuKnown(f.start));
+		var leaderCard = function (m, label, color) {
+			var l = leaderOf(ft, m);
+			return kpi(label + ' leader', l ? esc(teamShort(l.team)) + ': ' + pkrM(l.v) : '—', l && fTot[m].v ? Math.round(l.v / fTot[m].v * 100) + '% of ' + esc(f.label) + ' ' + LOWER[m] + ' value' : 'No value this week', color);
+		};
+		el('tf-leaders').innerHTML = leaderCard('q', 'Quote', C.q) + leaderCard('po', 'PO', C.po) + leaderCard('dc', 'DC', C.dc);
+		var notes = [];
+		if (fuKnown(f.start)) {
+			var lf = leaderOf(ft, 'fu');
+			if (lf && fTot.fu.n) notes.push('<strong>' + esc(teamShort(lf.team)) + '</strong> recorded ' + plural(lf.v, 'follow-up') + ', ' + Math.round(lf.v / fTot.fu.n * 100) + '% of ' + esc(f.label) + ' follow-up activity.');
+		}
+		var un = ft.Unassigned;
+		if (un && teams.length > 1 && fTot.q.v + fTot.po.v + fTot.dc.v > 0) {
+			var big = ['q', 'po', 'dc'].filter(function (m) { return fTot[m].v && un[m].v / fTot[m].v >= 0.3; });
+			if (big.length) notes.push('Salespeople outside any team account for ' + list(big.map(function (m) { return Math.round(un[m].v / fTot[m].v * 100) + '% of ' + LOWER[m] + ' value'; })) + ' (see Data checks).');
+		}
+		var qs = teams.map(function (t) { return { t: t, v: ft[t].q.v }; }).sort(function (a, b) { return b.v - a.v; });
+		if (qs.length > 1 && qs[1].v > 0) notes.push('<strong>' + esc(teamShort(qs[1].t)) + '</strong> is second in quoted value at ' + pkrM(qs[1].v) + '.');
+		var quiet = teams.filter(function (t) { return !ft[t].q.n && !ft[t].po.n && !ft[t].dc.n; });
+		if (quiet.length) notes.push(list(quiet.map(teamShort)) + ' had no quotations, POs or DCs this week.');
+		el('tf-note').innerHTML = notes.join(' ') || 'No team activity this week.';
+
+		if (!S.team || teams.indexOf(S.team) < 0) S.team = teams[0] || null;
+		el('tt-pills').innerHTML = teams.map(function (t) { return '<button type="button" class="sd-pill" data-team="' + esc(t) + '" aria-pressed="' + (t === S.team) + '"><span class="sd-swatch" style="background:' + TEAM_COLOR[t] + '"></span>' + esc(t) + '</button>'; }).join('');
+		if (!S.team) return;
+		var trows = rows.filter(function (r) { return r.team === S.team; });
+		var twm = byWeek(trows), tt = blank();
+		trows.forEach(function (r) { add(tt, r); });
+		var tw = twm[f.start], color = TEAM_COLOR[S.team];
+		el('tt-kpis').innerHTML = kpi('Quotation value', pkrM(tt.q.v), f.label + ': ' + m3(tw.q.v), color) + kpi('PO value', pkrM(tt.po.v), f.label + ': ' + m3(tw.po.v), color) +
+			kpi('DC value', pkrM(tt.dc.v), f.label + ': ' + m3(tw.dc.v), color) +
+			kpi('Follow-ups', WEEKS.some(function (w) { return fuKnown(w.start); }) ? num(tt.fu.n) : '—', fuKnown(f.start) ? f.label + ': ' + num(tw.fu.n) : 'Not recorded in these weeks', color);
+		['q', 'po', 'dc'].forEach(function (m) { barChart('tt-c-' + m, weekCats(), series(twm, m), color, MEASURES[m].label + ' value', { tip: weekTip(teamShort(S.team) + ' ' + MEASURES[m].label.toLowerCase()) }); });
+		var lead = [];
+		[['q', 'quoted value'], ['po', 'PO value'], ['dc', 'DC value']].forEach(function (x) { var l = leaderOf(ft, x[0]); if (l && l.team === S.team) lead.push(x[1]); });
+		el('tt-note').innerHTML = esc(weekName(f)) + ': ' + num(tw.q.n) + ' ' + qLabel() + ', ' + num(tw.po.n) + ' POs and ' + num(tw.dc.n) + ' DC records.' + (lead.length && teams.length > 1 ? ' Leads ' + esc(f.label) + ' ' + list(lead) + '.' : '');
+	}
+
+	function heat(tableId, grid, fmt, color) {
+		var max = 0;
+		grid.forEach(function (row) { row.forEach(function (c) { if (c != null && c > max) max = c; }); });
+		var html = '<thead><tr><th></th>' + WEEKS.map(function (w) { return '<th>' + esc(w.label) + '</th>'; }).join('') + '</tr></thead><tbody>';
+		grid.forEach(function (row, i) {
+			html += '<tr><th class="sd-rowhead">' + DAYS[i] + '</th>' + row.map(function (c, j) {
+				var w = WEEKS[j];
+				if (c == null) return '<td class="sd-na" title="' + esc(w.label) + ' ' + DAYS[i] + ': no data yet">–</td>';
+				var a = max ? 0.08 + 0.8 * (c / max) : 0.08;
+				return '<td style="background:' + alpha(color, a.toFixed(2)) + ';' + (a > 0.6 ? 'color:#fff' : '') + '" title="' + esc(w.label + ' ' + DAYS[i] + ' ' + dm(addDays(w.start, i))) + '">' + fmt(c) + '</td>';
+			}).join('') + '</tr>';
+		});
+		el(tableId).innerHTML = html + '</tbody>';
+	}
+	function renderWeekdays(rows) {
+		var opts = [['q', 'Quotations'], ['po', 'Purchase orders'], ['dc', 'Delivery challans'], ['enq', 'Enquiries']];
+		el('wd-pills').innerHTML = opts.map(function (o) { return '<button type="button" class="sd-pill" data-wd="' + o[0] + '" aria-pressed="' + (S.wdMetric === o[0]) + '">' + o[1] + '</button>'; }).join('');
+		var m = S.wdMetric, M = MEASURES[m], asOf = D.period.asOf;
+		var cnt = [], val = [];
+		for (var i = 0; i < 6; i++) { cnt.push(WEEKS.map(function () { return 0; })); val.push(WEEKS.map(function () { return 0; })); }
+		var wIx = {};
+		WEEKS.forEach(function (w, j) { wIx[w.start] = j; });
+		rows.forEach(function (r) {
+			if (metricOf(r) !== m || r.wd > 6 || wIx[r.wk] == null) return;
+			cnt[r.wd - 1][wIx[r.wk]]++;
+			var v = valueOf(r); if (v != null) val[r.wd - 1][wIx[r.wk]] += v;
+		});
+		WEEKS.forEach(function (w, j) { for (var i = 0; i < 6; i++) if (addDays(w.start, i) > asOf) { cnt[i][j] = null; val[i][j] = null; } });
+		el('wd-h-count').textContent = (m === 'enq' ? 'Enquiry' : M.label.replace(/s$/, '').replace(/^Purchase order$/, 'PO').replace(/^Delivery challan$/, 'DC')) + ' count';
+		heat('wd-count', cnt, function (c) { return num(c); }, M.color);
+		if (M.value) {
+			el('wd-h-value').textContent = M.label + ' value · PKR M';
+			heat('wd-value', val, function (c) { return m === 'q' ? (c / 1e6).toFixed(2) : (c / 1e6).toFixed(3); }, M.color);
+		} else {
+			el('wd-h-value').textContent = 'Value';
+			el('wd-value').innerHTML = '<tbody><tr><td class="sd-empty" style="background:none">Enquiries are counted, not valued.</td></tr></tbody>';
+		}
+		var f = focus(), fj = WEEKS.length - 1;
+		var src = M.value ? val : cnt;
+		var best = -1, bi = -1, second = -1, si = -1;
+		for (var i = 0; i < 6; i++) { var v = src[i][fj]; if (v == null) continue; if (v > best) { second = best; si = bi; best = v; bi = i; } else if (v > second) { second = v; si = i; } }
+		var fmtv = function (v) { return M.value ? pkrM(v, 3) : num(v); };
+		if (bi < 0 || best <= 0) { el('wd-note').innerHTML = 'No ' + esc(M.label.toLowerCase()) + ' in ' + esc(weekName(f)) + '.'; }
+		else {
+			var dayRows = rows.filter(function (r) { return r.wk === f.start && r.wd === bi + 1 && metricOf(r) === m; });
+			var bt = {};
+			dayRows.forEach(function (r) { bt[r.team] = (bt[r.team] || 0) + (M.value ? (valueOf(r) || 0) : 1); });
+			var topT = Object.keys(bt).sort(function (a, b) { return bt[b] - bt[a]; });
+			var lead = topT.length ? (bt[topT[0]] / best > 0.6 ? ', mainly from ' + esc(teamShort(topT[0])) : ', led by ' + list(topT.slice(0, 2).map(teamShort))) : '';
+			el('wd-note').innerHTML = esc(weekName(f)) + ' ' + esc(M.label.toLowerCase()) + ' ' + (M.value ? 'value ' : '') + 'peaks on <strong>' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][bi] + '</strong> at ' + fmtv(best) + lead + '.' +
+				(si >= 0 && second > 0 ? ' ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][si] + ' follows at ' + fmtv(second) + '.' : '') + ' Sunday documents count in their week but are not shown here.';
+		}
+
+		// Weekday baseline: quotation, PO and DC value per weekday, focus week vs median and z.
+		el('wd-base-title').textContent = 'Weekday baseline versus ' + weekName(f);
+		var base = { q: [], po: [], dc: [] };
+		['q', 'po', 'dc'].forEach(function (mm) { for (var i = 0; i < 6; i++) base[mm].push(WEEKS.map(function () { return 0; })); });
+		rows.forEach(function (r) {
+			var mm = metricOf(r); if (!base[mm] || r.wd > 6 || wIx[r.wk] == null) return;
+			var v = valueOf(r); if (v != null) base[mm][r.wd - 1][wIx[r.wk]] += v;
+		});
+		var html = '<thead><tr><th>Weekday</th>' + ['Quote', 'PO', 'DC'].map(function (h) { return '<th>' + h + ': ' + esc(f.label) + ' / median / z</th>'; }).join('') + '</tr></thead><tbody>';
+		for (var d = 0; d < 6; d++) {
+			html += '<tr><td>' + DAYS[d] + '</td>' + ['q', 'po', 'dc'].map(function (mm) {
+				var all = base[mm][d].filter(function (x, j) { return addDays(WEEKS[j].start, d) <= asOf; });
+				if (addDays(f.start, d) > asOf) return '<td>not reached yet</td>';
+				var x = base[mm][d][fj], z = zOf(x, all);
+				return '<td' + (z != null && Math.abs(z) > 2 ? ' style="color:var(--sd-warn);font-weight:700"' : '') + '>' + m2(x) + ' / ' + m2(median(all)) + ' / ' + zText(z) + '</td>';
+			}).join('') + '</tr>';
+		}
+		el('wd-base').innerHTML = html + '</tbody>';
+	}
+
+	function renderStats(rows, wm) {
+		var f = focus();
+		el('st-title').textContent = 'Weekly distribution and ' + weekName(f) + ' position · ' + WEEKS.length + ' weeks';
+		var defs = [['Enquiries', 'enq', 'n', 1], [S.rev ? 'Quotations incl. revisions' : 'Quotation count', 'q', 'n', 1], ['Quotation value (PKR M)', 'q', 'v', 2], ['PO count', 'po', 'n', 1], ['PO value (PKR M)', 'po', 'v', 2], ['DC count', 'dc', 'n', 1], ['DC value (PKR M)', 'dc', 'v', 2], ['Follow-ups', 'fu', 'n', 1]];
+		if (!S.rev) defs.splice(3, 0, ['Revised quotations', 'rq', 'n', 1]);
+		var flagged = [];
+		var body = defs.map(function (d) {
+			var weeks = WEEKS.filter(function (w) { return d[1] !== 'fu' || fuKnown(w.start); });
+			if (d[1] === 'fu' && weeks.indexOf(f) < 0) return '<tr><td>' + d[0] + '</td><td colspan="6" class="sd-left" style="color:var(--sd-muted)">Not recorded in the ERP during these weeks</td></tr>';
+			var div = d[2] === 'v' ? 1e6 : 1;
+			var vals = weeks.map(function (w) { return wm[w.start][d[1]][d[2]] / div; });
+			var x = wm[f.start][d[1]][d[2]] / div, z = zOf(x, vals), pos = position(z);
+			if (z != null && Math.abs(z) > 2) flagged.push(d[0].replace(/ \(PKR M\)/, ''));
+			var fmt = function (v) { return v == null ? '—' : v.toFixed(d[3]); };
+			return '<tr><td>' + esc(d[0]) + (d[1] === 'fu' && weeks.length < WEEKS.length ? ' <span class="sd-flag" title="Only weeks with recorded follow-ups">*</span>' : '') + '</td><td>' + fmt(mean(vals)) + '</td><td>' + fmt(median(vals)) + '</td><td>' + fmt(sd(vals)) + '</td><td>' + fmt(x) + '</td><td>' + zText(z) + '</td>' +
+				'<td' + (z != null && Math.abs(z) > 2 ? ' style="color:var(--sd-warn);font-weight:700"' : '') + '>' + pos + '</td></tr>';
+		}).join('');
+		el('st-table').innerHTML = '<thead><tr><th>Metric</th><th>Mean</th><th>Median</th><th>Std dev</th><th>' + esc(f.label) + '</th><th>Z-score</th><th>Position</th></tr></thead><tbody>' + body + '</tbody>';
+		el('st-note').innerHTML = esc(weekName(f)) + ' is measured against all ' + WEEKS.length + ' weekly observations shown, using the population standard deviation. Values beyond ±2 standard deviations are extraordinary' +
+			(flagged.length ? '; this week that applies to <strong>' + esc(list(flagged)) + '</strong>.' : '; none are this week.');
+	}
+
+	function monthsOf() {
+		var out = [], from = D.period.from, asOf = D.period.asOf;
+		var d = parse(from); d.setDate(1);
+		while (iso(d) <= asOf) {
+			var y = d.getFullYear(), mo = d.getMonth();
+			var start = iso(d), end = iso(new Date(y, mo + 1, 0));
+			var a = start < from ? from : start, b = end > asOf ? asOf : end;
+			var whole = a === start && b === end;
+			out.push({ key: start.substr(0, 7), label: MONTHS[mo] + (whole ? '' : '*'), name: MONTHS[mo] + ' ' + y, from: a, to: b, whole: whole, days: reportingDays(a, b) });
+			d = new Date(y, mo + 1, 1);
+		}
+		return out;
+	}
+	function renderMonthly(rows) {
+		var months = monthsOf(), bm = {};
+		months.forEach(function (m) { bm[m.key] = blank(); });
+		rows.forEach(function (r) { if (bm[r.date.substr(0, 7)]) add(bm[r.date.substr(0, 7)], r); });
+		var last = months[months.length - 1];
+		el('mo-kpis').innerHTML = months.slice(-3).map(function (m, i, arr) {
+			return kpi((m.whole ? 'Final · ' : 'Captured · ') + m.name, dm(m.from) + '–' + dm(m.to), num(m.days) + ' reporting day' + (m.days === 1 ? '' : 's'), [C.q, C.po, C.focus][(3 - arr.length + i) % 3]);
+		}).join('') + kpi(last.name + ' quote value', pkrM(bm[last.key].q.v), last.days ? pkrM(bm[last.key].q.v / last.days) + ' per reporting day' : '', C.dc);
+		var cats = months.map(function (m) { return m.label; });
+		['q', 'po', 'dc'].forEach(function (k) {
+			var colors = months.map(function (m) { return m.whole ? MEASURES[k].color : alpha(MEASURES[k].color, 0.55); });
+			barChart('mo-c-' + k, cats, months.map(function (m) { return bm[m.key][k].v; }), colors, MEASURES[k].label + ' value');
+			el('mo-r-' + k).innerHTML = '<strong style="color:var(--sd-ink)">Per reporting day</strong><br>' + months.map(function (m) { return esc(m.label) + ': ' + (m.days ? pkrM(bm[m.key][k].v / m.days) : '—'); }).join(' · ');
+		});
+		var part = months.filter(function (m) { return !m.whole; });
+		el('mo-note').innerHTML = (part.length ? 'Months marked * are only partly inside the weeks shown (' + part.map(function (m) { return esc(m.name) + ': ' + dm(m.from) + '–' + dm(m.to); }).join('; ') + '), so compare them by the per-reporting-day rate, not the total. ' : '') +
+			'Reporting days are Monday to Saturday' + (Object.keys(D.calendar || {}).length ? ', adjusted by the approved reporting calendar' : '') + '.';
+		if (!S.month || !bm[S.month]) S.month = (months.filter(function (m) { return m.whole; }).pop() || last).key;
+		el('mo-pills').innerHTML = months.map(function (m) { return '<button type="button" class="sd-pill" data-month="' + m.key + '" aria-pressed="' + (m.key === S.month) + '">' + esc(m.name) + (m.whole ? '' : '*') + '</button>'; }).join('');
+		var mm = months.filter(function (m) { return m.key === S.month; })[0];
+		var mt = byTeam(rows.filter(function (r) { return r.date.substr(0, 7) === S.month; }));
+		el('mo-table').innerHTML = teamTable(mt, true, !D.followupStart || mm.to >= D.followupStart);
+	}
+
+	function renderPeople(rows) {
+		var f = focus();
+		el('pp-pills').innerHTML = [['all', 'All ' + WEEKS.length + ' weeks'], ['focus', weekName(f)]].map(function (o) { return '<button type="button" class="sd-pill" data-pp="' + o[0] + '" aria-pressed="' + (S.ppScope === o[0]) + '">' + esc(o[1]) + '</button>'; }).join('');
+		var src = S.ppScope === 'focus' ? rows.filter(function (r) { return r.wk === f.start; }) : rows;
+		var m = {};
+		src.forEach(function (r) { var k = r.person; if (!m[k]) m[k] = { name: k, team: r.team, b: blank() }; add(m[k].b, r); });
+		var people = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.b.q.v - a.b.q.v || a.name.localeCompare(b.name); });
+		if (!people.length) { el('pp-table').innerHTML = '<tbody><tr><td class="sd-empty">No documents for the teams selected.</td></tr></tbody>'; return; }
+		var tot = blank();
+		var cols = [['enq', 'n', 'Enq.'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M'], ['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M'], ['fu', 'n', 'Follow-ups']];
+		el('pp-table').innerHTML = '<thead><tr><th>Salesperson</th><th class="sd-left">Team</th>' + cols.map(function (c) { return '<th>' + c[2] + '</th>'; }).join('') + '<th>Avg quote M</th></tr></thead><tbody>' +
+			people.map(function (p) {
+				Object.keys(tot).forEach(function (k) { tot[k].n += p.b[k].n; tot[k].v += p.b[k].v; });
+				return '<tr><td>' + esc(p.name) + '</td><td class="sd-left"><span class="sd-swatch" style="background:' + TEAM_COLOR[p.team] + '"></span>' + esc(teamShort(p.team)) + '</td>' +
+					cols.map(function (c) { return '<td>' + (c[1] === 'v' ? m3(p.b[c[0]].v) : num(p.b[c[0]].n)) + '</td>'; }).join('') + '<td>' + (p.b.q.n ? m3(p.b.q.v / p.b.q.n) : '—') + '</td></tr>';
+			}).join('') + '</tbody><tfoot><tr><td>Total</td><td></td>' + cols.map(function (c) { return '<td>' + (c[1] === 'v' ? m3(tot[c[0]].v) : num(tot[c[0]].n)) + '</td>'; }).join('') + '<td>' + (tot.q.n ? m3(tot.q.v / tot.q.n) : '—') + '</td></tr></tfoot>';
+	}
+
+	function excludedTotal(m) { return (D.adjustments || []).filter(function (a) { return a.m === m && DOCS[m + '|' + a.k]; }).reduce(function (s, a) { return s + (a.v || 0); }, 0); }
+	var DOCS = {};
+
+	function renderChecks(rows) {
+		var items = [], f = focus();
+		var quotes = rows.filter(function (r) { return r.metric === 'q' || r.metric === 'rq'; });
+		var noNet = quotes.filter(function (r) { return r.value == null && r.raw != null; });
+		var noNetV = noNet.reduce(function (s, r) { return s + r.raw; }, 0);
+		items.push(noNet.length
+			? ['warn', num(noNet.length) + ' quotations (' + pkrM(noNetV) + ' line value) have no GST setting or are in a foreign currency, so their value without GST is not known.',
+				S.basis === 'net' ? 'They are left out of quotation value with the current filter.' : S.basis === 'mixed' ? 'They are counted at line value with the current filter.' : 'Every quotation is shown as entered with the current filter.']
+			: ['ok', 'Every quotation has a known value without GST.']);
+		var noVal = rows.filter(function (r) { return (r.metric === 'q' || r.metric === 'rq' || r.metric === 'dc') && r.raw == null; });
+		if (noVal.length) items.push(['warn', num(noVal.length) + ' quotations or DCs have no priced first-option lines, so they add to counts but not to value.', noVal.slice(0, 8).map(function (r) { return (r.metric === 'dc' ? 'DC ' : 'Quotation ') + esc(r.doc) + ' (' + esc(teamShort(r.team)) + ', ' + dm(r.date) + ')'; }).join(', ') + (noVal.length > 8 ? '…' : '')]);
+		var adj = (D.adjustments || []).filter(function (a) { return DOCS[a.m + '|' + a.k] && !S.off[DOCS[a.m + '|' + a.k].team]; });
+		items.push(adj.length
+			? ['info', num(adj.length) + ' approved value exclusion' + (adj.length === 1 ? '' : 's') + ' applied (' + pkrM(adj.reduce(function (s, a) { return s + (a.v || 0); }, 0), 3) + '); the documents still count.', adj.map(function (a) { var r = DOCS[a.m + '|' + a.k]; return (a.m === 'dc' ? 'DC ' : 'Quotation ') + esc(a.k) + ' ' + esc(teamShort(r.team)) + ' ' + dm(r.date) + ': ' + pkrM(a.v, 3) + ' — ' + esc(a.reason); }).join('<br>')]
+			: ['info', 'No approved value exclusions apply to these weeks.', 'Large pass-through orders (for example a customer’s own material) are excluded only through an approved adjustment in the Commercial Performance Report.']);
+		var un = rows.filter(function (r) { return r.team === 'Unassigned'; });
+		if (un.length && !S.off.Unassigned) {
+			var who = {};
+			un.forEach(function (r) { who[r.person] = (who[r.person] || 0) + 1; });
+			items.push(['warn', num(Object.keys(who).length) + ' salespeople are in no sales team (or several), so ' + num(un.length) + ' documents are under “Unassigned”.', Object.keys(who).sort(function (a, b) { return who[b] - who[a]; }).map(function (p) { return esc(p) + ' (' + who[p] + ')'; }).join(', ') + '. Fix this in Sales Team Groups.']);
+		}
+		if (D.followupStart && D.followupStart > D.period.from) items.push(['info', 'Follow-ups have been recorded in My Sales Activity since ' + dm(D.followupStart) + ' ' + D.followupStart.substr(0, 4) + '.', 'Earlier weeks show “—”, not zero.']);
+		if (f.partial) items.push(['info', esc(f.label) + ' is still in progress: figures run to ' + dm(D.period.asOf) + '.', 'Its comparisons will move until the week ends.']);
+		var gaps = [];
+		var d = D.period.from;
+		var active = {};
+		rows.forEach(function (r) { if (r.metric !== 'fu') active[r.date] = true; });
+		while (d <= D.period.asOf) { if (isWorkday(d) && !active[d]) gaps.push(d); d = addDays(d, 1); }
+		if (gaps.length) items.push(['info', num(gaps.length) + ' reporting day' + (gaps.length === 1 ? ' has' : 's have') + ' no enquiries, quotations, POs or DCs at all for the teams selected.', gaps.map(dm).join(', ') + '. If these were holidays, add them to the reporting calendar so per-day rates stay right.']);
+
+		// Possible duplicates: two quotations of at least PKR 1M, within 3 days, values within 0.01%.
+		var big = quotes.filter(function (r) { var v = valueOf(r); return v != null && v >= 1e6; }).sort(function (a, b) { return valueOf(a) - valueOf(b); });
+		var dups = [];
+		for (var i = 0; i < big.length; i++) {
+			for (var j = i + 1; j < big.length; j++) {
+				var a = big[i], b = big[j], va = valueOf(a), vb = valueOf(b);
+				if (vb - va > va * 0.0001 + 1) break;
+				if (Math.abs((parse(a.date) - parse(b.date)) / 864e5) > 3 || a.doc === b.doc) continue;
+				dups.push([a, b]);
+			}
+		}
+		dups.sort(function (x, y) { return (x[0].team === x[1].team) - (y[0].team === y[1].team) || valueOf(y[0]) - valueOf(x[0]); });
+		var qd = function (r) { return esc(r.doc.replace(/#\d+$/, '')) + (r.metric === 'rq' ? ' (rev.)' : '') + '<br><span style="color:var(--sd-muted)">' + esc(teamShort(r.team)) + ' · ' + esc(r.person) + ' · ' + dm(r.date) + '</span>'; };
+		el('ck-dups').innerHTML = dups.length
+			? '<thead><tr><th class="sd-left">Quotation</th><th class="sd-left">Matches</th><th>Value</th><th>Difference</th><th class="sd-left">Reading</th></tr></thead><tbody>' + dups.slice(0, 40).map(function (p) {
+				var same = p[0].case === p[1].case;
+				return '<tr><td class="sd-left">' + qd(p[0]) + '</td><td class="sd-left">' + qd(p[1]) + '</td><td>' + num(valueOf(p[1]), 2) + '</td><td>' + num(Math.abs(valueOf(p[1]) - valueOf(p[0])), 2) + '</td><td class="sd-left">' +
+					(same ? 'Same sales case: likely a re-issue; check it is not counted twice' : p[0].team !== p[1].team ? '<span class="sd-flag">Different teams</span>: review for a shared enquiry' : 'Same team, different cases: review') + '</td></tr>';
+			}).join('') + '</tbody>'
+			: '<tbody><tr><td class="sd-empty">No two quotations of PKR 1M or more share a value within three days.</td></tr></tbody>';
+		if (dups.length) items.push(['warn', num(dups.length) + ' pair' + (dups.length === 1 ? '' : 's') + ' of quotations look alike (same value within 0.01%, within three days).', 'Listed below; quotation value is not changed.']);
+
+		// Concentration: a single document that is at least 40% of its week's value (and PKR 1M or more).
+		var wk = {};
+		rows.forEach(function (r) { var m = metricOf(r), v = valueOf(r); if (!MEASURES[m].value || v == null) return; var k = r.wk + '|' + m; wk[k] = (wk[k] || 0) + v; });
+		var heavy = rows.filter(function (r) { var m = metricOf(r), v = valueOf(r); return MEASURES[m].value && v != null && v >= 1e6 && wk[r.wk + '|' + m] && v / wk[r.wk + '|' + m] >= 0.4; })
+			.sort(function (a, b) { return b.wk.localeCompare(a.wk) || valueOf(b) - valueOf(a); });
+		var wlab = {};
+		WEEKS.forEach(function (w) { wlab[w.start] = w.label; });
+		el('ck-big').innerHTML = heavy.length
+			? '<thead><tr><th class="sd-left">Week</th><th class="sd-left">Measure</th><th class="sd-left">Document</th><th class="sd-left">Sales case</th><th class="sd-left">Team · salesperson</th><th>Value</th><th>Share of week</th></tr></thead><tbody>' + heavy.map(function (r) {
+				var m = metricOf(r);
+				return '<tr' + (r.wk === f.start ? ' class="sd-focus-row"' : '') + '><td class="sd-left">' + esc(wlab[r.wk]) + ' · ' + dm(r.date) + '</td><td class="sd-left">' + esc(MEASURES[m].label) + '</td><td class="sd-left">' + esc(r.doc.replace(/#\d+$/, '')) + '</td><td class="sd-left">' + caseLink(r.case) + '</td><td class="sd-left">' + esc(teamShort(r.team)) + ' · ' + esc(r.person) + '</td><td>' + num(valueOf(r)) + '</td><td>' + Math.round(valueOf(r) / wk[r.wk + '|' + m] * 100) + '%</td></tr>';
+			}).join('') + '</tbody>'
+			: '<tbody><tr><td class="sd-empty">No single document is 40% or more of a week’s value.</td></tr></tbody>';
+		var fh = heavy.filter(function (r) { return r.wk === f.start; });
+		if (fh.length) items.push(['warn', fh.length + ' document' + (fh.length === 1 ? ' makes' : 's make') + ' up 40% or more of ' + esc(f.label) + ' ' + list(fh.map(function (r) { return LOWER[metricOf(r)]; }).filter(function (v, i, a) { return a.indexOf(v) === i; })) + ' value.', 'One large order can swing the weekly comparison; see the table below.']);
+
+		var warn = items.filter(function (x) { return x[0] === 'warn'; }).length;
+		el('sd-check-count').style.display = warn ? '' : 'none';
+		el('sd-check-count').textContent = warn;
+		var icon = { warn: '<i class="fa fa-exclamation-triangle" style="color:var(--sd-warn)"></i>', info: '<i class="fa fa-info-circle" style="color:var(--sd-q)"></i>', ok: '<i class="fa fa-check-circle sd-check-ok"></i>' };
+		el('ck-list').innerHTML = items.map(function (x) { return '<li style="list-style:none;margin-left:-18px">' + icon[x[0]] + ' <span class="sd-check-head">' + x[1] + '</span>' + (x[2] ? '<div style="color:var(--sd-ink-2);font-size:12.5px;margin:2px 0 0 18px">' + x[2] + '</div>' : '') + '</li>'; }).join('');
+	}
+
+	/* ------------------------------------------------------------ orchestration */
+	function renderTeamChips() {
+		el('f-teams').innerHTML = TEAMS.map(function (t) {
+			return '<button type="button" class="sd-team-chip" data-team="' + esc(t) + '" aria-pressed="' + (!S.off[t]) + '" title="' + (S.off[t] ? 'Include ' : 'Leave out ') + esc(t) + '"><span class="sd-dot" style="background:' + TEAM_COLOR[t] + '"></span>' + esc(t) + '</button>';
+		}).join('');
+	}
+	function showView() {
+		document.querySelectorAll('.sd-view').forEach(function (v) { v.style.display = v.getAttribute('data-view') === S.view ? '' : 'none'; });
+		document.querySelectorAll('.sd-tab').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-view') === S.view); });
+		Object.keys(charts).forEach(function (k) { if (charts[k] && el(k) && el(k).offsetParent) charts[k].reflow(); });
+	}
+	function render() {
+		if (!D) return;
+		var rows = visible(), wm = byWeek(rows), f = focus();
+		renderTeamChips();
+		el('sd-hero-sub').textContent = WEEKS.length + '-week view · ' + WEEKS[0].label + '–' + f.label + ' · ' + dm(D.period.from) + ' ' + D.period.from.substr(0, 4) + ' – ' + dm(D.period.asOf) + ' ' + D.period.asOf.substr(0, 4) + (f.partial ? ' (to date)' : '');
+		// Charts need a visible box to size themselves, so every view renders while shown, then the chosen one stays.
+		document.querySelectorAll('.sd-view').forEach(function (x) { x.style.display = ''; });
+		renderOverview(rows, wm);
+		renderWeekly(rows, wm);
+		renderTeams(rows, wm);
+		renderWeekdays(rows);
+		renderStats(rows, wm);
+		renderMonthly(rows);
+		renderPeople(rows);
+		renderChecks(rows);
+		showView();
+		syncUrl();
+	}
+
+	function syncUrl() {
+		var p = ['end=' + encodeURIComponent(el('f-end').value), 'weeks=' + encodeURIComponent(el('f-weeks').value), 'view=' + S.view];
+		var off = Object.keys(S.off).filter(function (t) { return S.off[t]; });
+		if (off.length) p.push('hide=' + encodeURIComponent(off.join('|')));
+		if (S.basis !== 'mixed') p.push('basis=' + S.basis);
+		if (S.rev) p.push('rev=1');
+		if (window.history && history.replaceState) history.replaceState(null, '', 'salesPerformanceDashboard.php?' + p.join('&'));
+	}
+
+	function csv() {
+		var labels = { enq: 'Enquiry', q: 'Quotation', rq: 'Revised quotation', po: 'PO received', dc: 'Delivery challan', fu: 'Follow-up' };
+		var head = ['Date', 'Week', 'Weekday', 'Measure', 'Team', 'Salesperson', 'Document', 'Sales case', 'Value used (PKR)', 'Value without GST (PKR)', 'Line value as entered (PKR)'];
+		var wl = {};
+		WEEKS.forEach(function (w) { wl[w.start] = w.label; });
+		var q = function (v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+		var out = [head.map(q).join(',')].concat(visible().map(function (r) {
+			return [r.date, wl[r.wk], ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r.wd], labels[r.metric], r.team, r.person, r.doc.replace(/#\d+$/, ''), r.case, valueOf(r), r.value, r.raw].map(q).join(',');
+		}));
+		var blob = new Blob(['﻿' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+		var a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = 'sales-performance-' + D.period.from + '-to-' + D.period.asOf + '.csv';
+		document.body.appendChild(a); a.click();
+		setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+	}
+
+	function load() {
+		el('sd-loading').style.display = '';
+		el('sd-content').style.display = 'none';
+		el('sd-errors').innerHTML = '';
+		fetch('salesPerformanceDashboard.php?data=1&end=' + encodeURIComponent(el('f-end').value) + '&weeks=' + encodeURIComponent(el('f-weeks').value), { credentials: 'same-origin', cache: 'no-store' })
+			.then(function (r) { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); })
+			.then(function (d) {
+				if (d.error) throw new Error(d.error);
+				D = d;
+				el('f-end').value = d.period.to;
+				WEEKS = [];
+				for (var s = d.period.from; s <= d.period.to; s = addDays(s, 7)) {
+					var e = addDays(s, 6);
+					WEEKS.push({ start: s, end: e, label: 'W' + isoWeek(s), range: dm(s) + '–' + dm(addDays(s, 5)), partial: e > d.period.asOf });
+				}
+				var tn = {};
+				d.teams.forEach(function (t) { tn[t] = 1; });
+				var people = d.people;
+				ROWS = d.rows.map(function (a) {
+					var p = people[a[1]] || ['?', 'Unassigned'];
+					var dt = parse(a[0]);
+					tn[p[1]] = 1;
+					var r = { date: a[0], person: p[0], team: p[1], metric: a[2], value: a[3], raw: a[4], doc: a[5], case: a[6], wk: weekStart(a[0]), wd: dt.getDay() === 0 ? 7 : dt.getDay() };
+					return r;
+				});
+				DOCS = {};
+				ROWS.forEach(function (r) { if (r.metric === 'dc') DOCS['dc|' + r.doc] = r; if (r.metric === 'q' || r.metric === 'rq') DOCS['q|' + r.doc.replace(/#\d+$/, '')] = r; });
+				// Teams in Sales Team Groups order with Unassigned last; colours fixed by name.
+				TEAMS = d.teams.slice();
+				Object.keys(tn).forEach(function (t) { if (TEAMS.indexOf(t) < 0 && t !== 'Unassigned') TEAMS.push(t); });
+				if (tn.Unassigned) TEAMS.push('Unassigned');
+				var used = {};
+				var pick = function (t) {
+					var k = t.toLowerCase();
+					if (k === 'unassigned') return C.grey;
+					var pref = /central/.test(k) ? 0 : /south/.test(k) ? 1 : /north/.test(k) ? 2 : /show ?room/.test(k) ? 3 : /project/.test(k) ? 4 : -1;
+					if (pref >= 0 && !used[pref]) { used[pref] = 1; return TEAM_SERIES[pref]; }
+					for (var i = 0; i < TEAM_SERIES.length; i++) if (!used[i]) { used[i] = 1; return TEAM_SERIES[i]; }
+					return C.grey;
+				};
+				TEAMS.filter(function (t) { return /central|south|north|show ?room|project/i.test(t); }).forEach(function (t) { TEAM_COLOR[t] = pick(t); });
+				TEAMS.forEach(function (t) { if (!TEAM_COLOR[t]) TEAM_COLOR[t] = pick(t); });
+
+				if (d.errors && d.errors.length) el('sd-errors').innerHTML = '<div class="sd-err"><strong>Some figures could not be read, so they may be incomplete:</strong> ' + d.errors.map(function (x) { return esc(x.figure); }).join(', ') + '. Refresh to try again.</div>';
+				el('sd-notes').innerHTML = d.notes && d.notes.length ? '<details class="sd-notes"><summary><i class="fa fa-info-circle"></i> ' + d.notes.length + ' data note' + (d.notes.length === 1 ? '' : 's') + '</summary><ul>' + d.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></details>' : '';
+				var g = String(d.generatedAt);
+				el('sd-foot').textContent = 'Source: ERP documents (live) · ' + dm(d.period.from) + ' ' + d.period.from.substr(0, 4) + ' – ' + dm(d.period.asOf) + ' ' + d.period.asOf.substr(0, 4) + ' · read ' + g.substr(0, 16) + ' · ' + num(d.rows.length) + ' documents';
+				el('sd-loading').style.display = 'none';
+				el('sd-content').style.display = '';
+				render();
+			})
+			.catch(function (err) {
+				el('sd-loading').style.display = 'none';
+				el('sd-errors').innerHTML = '<div class="sd-err"><strong>The dashboard could not load.</strong> ' + esc(err.message) + '</div>';
+			});
+	}
+
+	// Settings from the address bar, so a view can be shared.
+	(function () {
+		var s = window.location.search.replace(/^\?/, '');
+		s.split('&').forEach(function (pair) {
+			var i = pair.indexOf('='); if (i < 0) return;
+			var k = pair.substr(0, i), v = decodeURIComponent(pair.substr(i + 1).replace(/\+/g, ' '));
+			if (k === 'view' && VIEWS.indexOf(v) >= 0) S.view = v;
+			if (k === 'hide') v.split('|').forEach(function (t) { if (t) S.off[t] = true; });
+			if (k === 'basis' && /^(mixed|net|raw)$/.test(v)) S.basis = v;
+			if (k === 'rev') S.rev = v === '1';
+		});
+		el('f-basis').value = S.basis;
+		el('f-rev').value = S.rev ? '1' : '0';
+	})();
+
+	el('sd-tabs').addEventListener('click', function (e) { var b = e.target.closest('.sd-tab'); if (!b) return; S.view = b.getAttribute('data-view'); showView(); syncUrl(); });
+	el('f-teams').addEventListener('click', function (e) {
+		var b = e.target.closest('.sd-team-chip'); if (!b) return;
+		var t = b.getAttribute('data-team');
+		if (!S.off[t] && shownTeams().length === 1) return; // keep at least one team
+		S.off[t] = !S.off[t];
+		render();
+	});
+	el('f-basis').addEventListener('change', function () { S.basis = this.value; render(); });
+	el('f-rev').addEventListener('change', function () { S.rev = this.value === '1'; render(); });
+	el('tt-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-team]'); if (!b) return; S.team = b.getAttribute('data-team'); render(); });
+	el('wd-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-wd]'); if (!b) return; S.wdMetric = b.getAttribute('data-wd'); render(); });
+	el('mo-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-month]'); if (!b) return; S.month = b.getAttribute('data-month'); render(); });
+	el('pp-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-pp]'); if (!b) return; S.ppScope = b.getAttribute('data-pp'); render(); });
+	el('f-end').addEventListener('change', load);
+	el('f-weeks').addEventListener('change', load);
+	el('sd-refresh').addEventListener('click', load);
+	el('sd-csv').addEventListener('click', function () { if (D) csv(); });
+	el('sd-print').addEventListener('click', function () {
+		document.querySelectorAll('.sd-view').forEach(function (v) { v.style.display = ''; });
+		Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].reflow(); });
+		setTimeout(function () { window.print(); showView(); }, 300);
+	});
+	window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { if (charts[k] && el(k) && el(k).offsetParent) charts[k].reflow(); }); });
+	load();
+})();
+</script>
+<?php include_once('../v3/includes/footer.php'); ?>

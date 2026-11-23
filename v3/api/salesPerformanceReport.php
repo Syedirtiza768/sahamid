@@ -359,7 +359,7 @@ function spMetricRows($db, $from, $to, $salespeople) {
 		FROM ocs oc
 		INNER JOIN salescase sc ON sc.salescaseref = oc.salescaseref
 		LEFT JOIN (
-			SELECT d.orderno, d.pono, CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(12,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
+			SELECT d.orderno, d.pono, CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
 			FROM ocdetails d
 			INNER JOIN ocoptions o ON o.orderno = d.orderno AND o.pono = d.pono AND o.lineno = d.orderlineno AND o.optionno = 0
 			INNER JOIN ocs pos ON pos.orderno = d.orderno AND pos.pono = d.pono
@@ -413,7 +413,7 @@ function spMetricRows($db, $from, $to, $salespeople) {
 		FROM dcs dc
 		INNER JOIN salescase sc ON sc.salescaseref = dc.salescaseref
 		LEFT JOIN (
-			SELECT d.orderno, CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(12,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
+			SELECT d.orderno, CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
 			FROM dcdetails d
 			INNER JOIN dcoptions o ON o.orderno = d.orderno AND o.lineno = d.orderlineno
 				AND o.optionno = 0 AND o.dispatchid = d.dispatchid
@@ -855,7 +855,7 @@ function spAdjustmentSourceValue($db, $metric, $sourceKey) {
 	} elseif ($metric === 'delivery_challan') {
 		if (!preg_match('/^\d+$/', $sourceKey)) return null;
 		$rows = spRows($db,
-			'SELECT CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(12,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
+			'SELECT CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
 			 FROM dcs dc
 			 LEFT JOIN dcdetails d ON d.orderno = dc.orderno AND d.lineoptionno = 0
 			 LEFT JOIN dcoptions o ON o.orderno = d.orderno AND o.lineno = d.orderlineno AND o.optionno = 0 AND o.dispatchid = d.dispatchid
@@ -866,7 +866,7 @@ function spAdjustmentSourceValue($db, $metric, $sourceKey) {
 		$parts = explode('|', $sourceKey, 2);
 		if (count($parts) !== 2 || !preg_match('/^\d+$/', $parts[0]) || trim($parts[1]) === '') return null;
 		$rows = spRows($db,
-			'SELECT CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(12,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
+			'SELECT CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
 			 FROM ocs oc
 			 LEFT JOIN ocdetails d ON d.orderno = oc.orderno AND d.pono = oc.pono AND d.lineoptionno = 0
 			 LEFT JOIN ocoptions o ON o.orderno = d.orderno AND o.pono = d.pono AND o.lineno = d.orderlineno AND o.optionno = 0

@@ -190,7 +190,7 @@ class RunFactSource
 				(SELECT MIN(owner.salesmancode) FROM salesman owner WHERE owner.salesmanname=sc.salesman) AS credited_salesman_code,sc.salesman AS credited_salesperson,DATE_FORMAT(oc.orddate,'%Y-%m-%d %H:%i:%s') AS business_at,
 				pv.doc_value,COALESCE(adj.excluded_amount,0) AS excluded_amount
 			 FROM ocs oc INNER JOIN salescase sc ON sc.salescaseref=oc.salescaseref
-			 LEFT JOIN (SELECT d.orderno,d.pono,CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6))*(1-CAST(d.discountpercent AS DECIMAL(12,8)))*CAST(d.quantity AS DECIMAL(24,6))*CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
+			 LEFT JOIN (SELECT d.orderno,d.pono,CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6))*(1-CAST(d.discountpercent AS DECIMAL(30,8)))*CAST(d.quantity AS DECIMAL(24,6))*CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
 				FROM ocdetails d INNER JOIN ocoptions o ON o.orderno=d.orderno AND o.pono=d.pono AND o.lineno=d.orderlineno AND o.optionno=0
 				INNER JOIN ocs pos ON pos.orderno=d.orderno AND pos.pono=d.pono INNER JOIN salescase psc ON psc.salescaseref=pos.salescaseref
 				WHERE d.lineoptionno=0 AND DATE(pos.orddate) BETWEEN ? AND ? $innerScope GROUP BY d.orderno,d.pono) pv ON pv.orderno=oc.orderno AND pv.pono=oc.pono
@@ -214,7 +214,7 @@ class RunFactSource
 				(SELECT MIN(owner.salesmancode) FROM salesman owner WHERE owner.salesmanname=sc.salesman) AS credited_salesman_code,sc.salesman AS credited_salesperson,DATE_FORMAT(dc.orddate,'%Y-%m-%d %H:%i:%s') AS business_at,
 				dv.doc_value,COALESCE(adj.excluded_amount,0) AS excluded_amount
 			 FROM dcs dc INNER JOIN salescase sc ON sc.salescaseref=dc.salescaseref
-			 LEFT JOIN (SELECT d.orderno,CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6))*(1-CAST(d.discountpercent AS DECIMAL(12,8)))*CAST(d.quantity AS DECIMAL(24,6))*CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
+			 LEFT JOIN (SELECT d.orderno,CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6))*(1-CAST(d.discountpercent AS DECIMAL(30,8)))*CAST(d.quantity AS DECIMAL(24,6))*CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS doc_value
 				FROM dcdetails d INNER JOIN dcoptions o ON o.orderno=d.orderno AND o.lineno=d.orderlineno AND o.optionno=0 AND o.dispatchid=d.dispatchid
 				INNER JOIN dcs dch ON dch.orderno=d.orderno INNER JOIN salescase dsc ON dsc.salescaseref=dch.salescaseref
 				WHERE d.lineoptionno=0 AND DATE(dch.orddate) BETWEEN ? AND ? $innerScope GROUP BY d.orderno) dv ON dv.orderno=dc.orderno

@@ -61,7 +61,7 @@ class QuotationSource
 			$adjustmentJoin
 			LEFT JOIN (
 				SELECT d.orderno, COUNT(*) AS detail_count,
-					CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(12,8)))
+					CAST(SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8)))
 						* CAST(d.quantity AS DECIMAL(24,6)) * CAST(o.quantity AS DECIMAL(24,6))) AS DECIMAL(24,2)) AS source_amount
 				FROM salesorderdetails d
 				INNER JOIN salesorders qso ON qso.orderno = d.orderno AND qso.quotation = 1
