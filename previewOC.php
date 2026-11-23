@@ -285,6 +285,8 @@ $html4.='</table>';
 //$pdf->writeHTML($html3, true, false, true, false, '');
  ob_end_clean();
 //$pdf->OutputD($_SESSION['DatabaseName'] . '_OrderConfirmation_' . $_GET['OrderConfirmationNo'] . '.pdf');
+// tempPDF/ is not tracked in git; create it if it is missing so the render can be saved
+if (!is_dir(dirname(__FILE__).'/tempPDF/oc')) { mkdir(dirname(__FILE__).'/tempPDF/oc', 0775, true); }
  $pdf->Output(dirname(__FILE__).'/tempPDF/oc/'.$_GET['OrderConfirmationNo'].'int.pdf', 'F');
 $pdf->__destruct();
 echo json_encode([]);

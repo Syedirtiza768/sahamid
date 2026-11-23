@@ -534,6 +534,8 @@
 
 	$pdf->writeHTML($html, true, false, true, false, '');
 
+	// tempPDF/ is not tracked in git; create it if it is missing so the render can be saved
+	if (!is_dir(dirname(__FILE__).'/tempPDF')) { mkdir(dirname(__FILE__).'/tempPDF', 0775, true); }
  	$pdf->Output(dirname(__FILE__).'/tempPDF/'.$_GET['QuotationNo'].'ext.pdf', 'F');
 
  	echo json_encode([]);

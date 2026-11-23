@@ -386,5 +386,12 @@ $pdf->AddPage();
 $pdf->Image('../duplicate.jpg', 450, 50, 100, 96, 'jpg', '', 'right', false, 300, '', false, false, 0);
 $pdf->writeHTML($html, true, false, true, false, '');
 ob_end_clean();
+if (isset($shopDCPreviewFile)) {
+	// Called from previewShopDC.php: save the PDF for the Preview tab instead of downloading it
+	if (!is_dir(dirname($shopDCPreviewFile))) { mkdir(dirname($shopDCPreviewFile), 0775, true); }
+	$pdf->Output($shopDCPreviewFile, 'F');
+	echo json_encode([]);
+	return;
+}
 $pdf->OutputD($_SESSION['DatabaseName'] . '_DC_' . $dcNo . '.pdf');
 $pdf->__destruct();
