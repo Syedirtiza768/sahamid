@@ -52,8 +52,10 @@ function salesReportTeamScope($db, $map, $team, &$errors) {
 }
 
 /** Latest-order, first-option valuation used by Customerwise Sales Director. */
-function salesReportQuotationRows($db, $from, $to, &$errors) {
-	return poRows($db, "SELECT DATE(so.orddate) d, sc.salesman sp, HEX(WEIGHT_STRING(RTRIM(dm.name))) customer,
+function salesReportQuotationRows($db, $from, $to, &$errors, $documents = false) {
+	$select = $documents ? ', so.orderno document, sc.salescaseref c' : '';
+	$group = $documents ? ', so.orderno, sc.salescaseref' : '';
+	return poRows($db, "SELECT DATE(so.orddate) d, sc.salesman sp, HEX(WEIGHT_STRING(RTRIM(dm.name))) customer $select,
 		SUM(od.unitprice * (1 - od.discountpercent) * od.quantity * oo.quantity) v
 		FROM salesorderdetails od
 		INNER JOIN salesorderoptions oo ON oo.orderno = od.orderno AND oo.lineno = od.orderlineno
@@ -66,22 +68,40 @@ function salesReportQuotationRows($db, $from, $to, &$errors) {
 		INNER JOIN debtortype dt ON dt.typeid = dm.typeid
 		WHERE od.lineoptionno = 0 AND oo.optionno = 0 AND sc.salesman IS NOT NULL AND dt.typename IS NOT NULL
 		AND so.orddate BETWEEN '$from' AND '$to'
-		GROUP BY DATE(so.orddate), sc.salesman, customer", 'Customerwise quotations', $errors);
+		GROUP BY DATE(so.orddate), sc.salesman, customer $group", 'Customerwise quotations', $errors);
 }
 
-/** Return a dated movement stream for Cross-Section open-invoice balances. */
-function salesReportReceivableMovements($db, $from, $to, &$errors) {
+function salesReportInvoiceRows($db, $from, $to, &$errors, $documents = false) {
+	$headers = salesReportPostedInvoiceHeaders($from, $to, $documents);
+	$select = $documents ? ', i.invoiceno document, i.salescaseref c, i.debtorno debtor' : '';
+	$group = $documents ? ', i.invoiceno, i.salescaseref, i.debtorno' : '';
+	return poRows($db, "SELECT DATE(i.invoicesdate) d, sm.salesmanname sp, cb.salesman code, COUNT(*) n, SUM(dt.ovamount) v $select
+		FROM $headers i INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = i.invoiceno AND dt.reversed = 0
+		LEFT JOIN custbranch cb ON cb.branchcode = i.branchcode AND cb.debtorno = i.debtorno
+		LEFT JOIN salesman sm ON sm.salesmancode = cb.salesman
+		GROUP BY DATE(i.invoicesdate), sm.salesmanname, cb.salesman $group", 'Posted invoices', $errors);
+}
+
+/** Cross-Section invoice postings and their allocations before a given date. */
+function salesReportReceivableTransactions($db, $to, $allocationBefore, &$errors, $documents = false) {
 	$base = salesReportReceivableBase('dt');
 	$eligible = salesReportReceivableEligible('dt');
-	$transactions = poRows($db, "SELECT dt.id, DATE(dt.trandate) posted, $base base, sc.salesman sp, i.copies,
+	$select = $documents ? ', i.invoiceno document, i.salescaseref c, dt.debtorno debtor' : '';
+	return poRows($db, "SELECT dt.id, DATE(dt.trandate) posted, $base base, sc.salesman sp, i.copies $select,
 		COALESCE(a.alloc, 0) openingAlloc
 		FROM debtortrans dt
 		INNER JOIN (SELECT invoiceno, MIN(salescaseref) salescaseref, COUNT(*) copies FROM invoice
 			GROUP BY invoiceno) i ON i.invoiceno = dt.transno
 		LEFT JOIN salescase sc ON sc.salescaseref = i.salescaseref
-		LEFT JOIN (SELECT transid_allocto, SUM(amt) alloc FROM custallocns WHERE datealloc < '$from'
+		LEFT JOIN (SELECT transid_allocto, SUM(amt) alloc FROM custallocns WHERE datealloc < '$allocationBefore'
 			GROUP BY transid_allocto) a ON a.transid_allocto = dt.id
 		WHERE $eligible AND dt.trandate < DATE_ADD('$to', INTERVAL 1 DAY)", 'Outstanding receivables', $errors);
+}
+
+/** Return a dated movement stream for Cross-Section open-invoice balances. */
+function salesReportReceivableMovements($db, $from, $to, &$errors) {
+	$transactions = salesReportReceivableTransactions($db, $to, $from, $errors);
+	$eligible = salesReportReceivableEligible('dt');
 	$allocations = poRows($db, "SELECT a.transid_allocto id, DATE(a.datealloc) d, SUM(a.amt) v
 		FROM custallocns a INNER JOIN debtortrans dt ON dt.id = a.transid_allocto
 		WHERE $eligible AND a.datealloc >= '$from' AND a.datealloc < DATE_ADD('$to', INTERVAL 1 DAY)
@@ -137,17 +157,36 @@ function salesReportEnquiryEpisodes($db, $from, $to, &$errors) {
 	return array_values(array_filter($episodes, function ($row) use ($from) { return $row['end'] === null || $row['end'] > $from; }));
 }
 
-function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', $person = null, $clientTeamFilter = false) {
-	$errors = [];
-	$from = poEsc($db, $from);
-	$to = poEsc($db, $to);
+function salesReportTrendTeams($teamMap, $team) {
 	$labels = $teamMap['teams'] + ['unassigned' => 'Unassigned'];
-	if ($team !== 'all') $labels = array_intersect_key($labels, [$team => true]);
-	$teamFor = function ($name) use ($teamMap, $labels, $person) {
+	return $team === 'all' ? $labels : array_intersect_key($labels, [$team => true]);
+}
+
+function salesReportTrendTeamResolver($teamMap, $labels, $person) {
+	return function ($name) use ($teamMap, $labels, $person) {
 		if ($person !== null && trim((string)$name) !== trim($person['name'])) return null;
 		$id = poTeamIdFor($teamMap, $name);
 		return isset($labels[$id]) ? $id : null;
 	};
+}
+
+/** Customerwise includes a customer only when that customer's scoped total is positive. */
+function salesReportQuotationTotals($quotes, $teamFor) {
+	$customerTotals = [];
+	foreach ($quotes as $row) {
+		if ($teamFor($row['sp']) === null) continue;
+		$customer = $row['customer'];
+		$customerTotals[$customer] = ($customerTotals[$customer] ?? 0) + (float)$row['v'];
+	}
+	return array_filter($customerTotals, function ($total) { return round($total, 8) > 0; });
+}
+
+function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', $person = null, $clientTeamFilter = false) {
+	$errors = [];
+	$from = poEsc($db, $from);
+	$to = poEsc($db, $to);
+	$labels = salesReportTrendTeams($teamMap, $team);
+	$teamFor = salesReportTrendTeamResolver($teamMap, $labels, $person);
 	$daily = [];
 	$add = function ($date, $name, $metric, $value) use (&$daily, $teamFor) {
 		$id = $teamFor($name);
@@ -158,24 +197,19 @@ function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', 
 		if (in_array($metric, ['enq', 'po', 'dc'], true)) $add($row[0], $activity['people'][$row[1]][0], $metric, $metric === 'enq' ? 1 : (float)$row[3]);
 	}
 	$quotes = salesReportQuotationRows($db, $from, $to, $errors);
-	$customerTotals = $customerKeys = $quotationFacts = [];
+	$positiveCustomers = salesReportQuotationTotals($quotes, $teamFor);
+	$customerKeys = $quotationFacts = [];
 	foreach ($quotes as $row) {
 		$id = $teamFor($row['sp']);
 		if ($id === null) continue;
 		$customer = $row['customer'];
-		$customerTotals[$customer] = ($customerTotals[$customer] ?? 0) + (float)$row['v'];
+		if (isset($positiveCustomers[$customer])) $add($row['d'], $row['sp'], 'quote', (float)$row['v']);
 		if ($clientTeamFilter) {
 			if (!isset($customerKeys[$customer])) $customerKeys[$customer] = count($customerKeys);
 			$quotationFacts[] = [$row['d'], $customerKeys[$customer], $id, (float)$row['v']];
 		}
 	}
-	foreach ($quotes as $row) if (round($customerTotals[$row['customer']] ?? 0, 8) > 0) $add($row['d'], $row['sp'], 'quote', (float)$row['v']);
-	$headers = salesReportPostedInvoiceHeaders($from, $to);
-	foreach (poRows($db, "SELECT DATE(i.invoicesdate) d, sm.salesmanname sp, cb.salesman code, COUNT(*) n, SUM(dt.ovamount) v
-		FROM $headers i INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = i.invoiceno AND dt.reversed = 0
-		LEFT JOIN custbranch cb ON cb.branchcode = i.branchcode AND cb.debtorno = i.debtorno
-		LEFT JOIN salesman sm ON sm.salesmancode = cb.salesman
-		GROUP BY DATE(i.invoicesdate), sm.salesmanname, cb.salesman", 'Posted invoices', $errors) as $row) {
+	foreach (salesReportInvoiceRows($db, $from, $to, $errors) as $row) {
 		if ($person !== null && $row['code'] !== $person['code']) continue;
 		$add($row['d'], $row['sp'], 'invoice', (float)$row['v']);
 		$add($row['d'], $row['sp'], 'invoiceCount', (int)$row['n']);
@@ -221,5 +255,6 @@ function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', 
 		}
 	}
 	return ['teams' => (object)$labels, 'series' => $series, 'unanswered' => $unanswered, 'quotationFacts' => $quotationFacts,
+		'period' => ['from' => $from, 'to' => $to, 'team' => $team, 'sp' => $person['code'] ?? 'all'],
 		'unavailable' => array_values(array_unique($unavailable)), 'errors' => $errors];
 }

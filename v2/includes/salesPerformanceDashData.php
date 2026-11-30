@@ -68,15 +68,18 @@ function sdHasTable($db, $table) {
 /** A plain number for JSON: null stays null, everything else rounded to paisa. */
 function sdNum($v) { return $v === null || $v === '' ? null : round((float)$v, 2); }
 
-function sdCompute($db, $from, $to, $chartsOnly = false) {
+function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null) {
 	$errors = [];
 	$notes = [];
 	$asOf = $to;
 	$f = sdEsc($db, $from);
 	$t = sdEsc($db, $asOf);
-	$hasSp = sdHasTable($db, 'sales_performance_enquiry_events');
-	$hasAdj = sdHasTable($db, 'sales_performance_adjustments');
-	$hasRc = sdHasTable($db, 'sales_performance_po_receipts');
+	$wantEnquiries = $activityMetric === null || $activityMetric === 'enq';
+	$wantOrders = $activityMetric === null || $activityMetric === 'po';
+	$wantDeliveries = $activityMetric === null || $activityMetric === 'dc';
+	$hasSp = $wantEnquiries && sdHasTable($db, 'sales_performance_enquiry_events');
+	$hasAdj = ($wantDeliveries || !$chartsOnly) && sdHasTable($db, 'sales_performance_adjustments');
+	$hasRc = $wantOrders && sdHasTable($db, 'sales_performance_po_receipts');
 	$hasFu = !$chartsOnly && sdHasTable($db, 'sales_performance_followups');
 
 	// People are sent once; each row points at its salesperson by position.
@@ -93,28 +96,30 @@ function sdCompute($db, $from, $to, $chartsOnly = false) {
 
 	if ($from <= $asOf) {
 		/* ------------------------------------------------------------ enquiries */
-		$excluded = [];
-		if ($hasSp) {
-			// An event stops counting when it is voided or replaced by a correction that is itself still standing.
-			$voided = [];
-			foreach (poRows($db, "SELECT DISTINCT voids_event_id id FROM sales_performance_enquiry_events WHERE voids_event_id IS NOT NULL", 'Enquiry corrections', $errors) as $r) $voided[(int)$r['id']] = true;
-			$excluded = array_keys($voided);
-			foreach (poRows($db, "SELECT id, corrects_event_id FROM sales_performance_enquiry_events WHERE corrects_event_id IS NOT NULL AND voids_event_id IS NULL", 'Enquiry corrections', $errors) as $r) {
-				if (!isset($voided[(int)$r['id']])) $excluded[] = (int)$r['corrects_event_id'];
+		if ($wantEnquiries) {
+			$excluded = [];
+			if ($hasSp) {
+				// An event stops counting when it is voided or replaced by a correction that is itself still standing.
+				$voided = [];
+				foreach (poRows($db, "SELECT DISTINCT voids_event_id id FROM sales_performance_enquiry_events WHERE voids_event_id IS NOT NULL", 'Enquiry corrections', $errors) as $r) $voided[(int)$r['id']] = true;
+				$excluded = array_keys($voided);
+				foreach (poRows($db, "SELECT id, corrects_event_id FROM sales_performance_enquiry_events WHERE corrects_event_id IS NOT NULL AND voids_event_id IS NULL", 'Enquiry corrections', $errors) as $r) {
+					if (!isset($voided[(int)$r['id']])) $excluded[] = (int)$r['corrects_event_id'];
+				}
 			}
+			$effective = "e.voids_event_id IS NULL" . ($excluded ? " AND e.id NOT IN (" . implode(',', array_map('intval', array_unique($excluded))) . ")" : '');
+			$enqDate = "CASE WHEN YEAR(sc.enquirydate) > 1900 THEN DATE(sc.enquirydate) ELSE DATE(sc.commencementdate) END";
+			$enqSql = ($hasSp ? "SELECT DATE(e.business_at) d, COALESCE(esm.salesmanname, sc.salesman) sp, sc.salescaseref c
+					FROM sales_performance_enquiry_events e
+					INNER JOIN salescase sc ON sc.salescaseref = e.salescaseref
+					LEFT JOIN salesman esm ON esm.salesmancode = e.credited_salesman_code
+					WHERE e.event_type = 'received' AND $effective AND e.business_at >= '$f' AND e.business_at < DATE_ADD('$t', INTERVAL 1 DAY)
+				UNION ALL " : '')
+				. "SELECT $enqDate d, sc.salesman sp, sc.salescaseref c FROM salescase sc
+					WHERE $enqDate BETWEEN '$f' AND '$t'"
+				. ($hasSp ? " AND NOT EXISTS (SELECT 1 FROM sales_performance_enquiry_events e WHERE e.salescaseref = sc.salescaseref AND e.event_type = 'received' AND $effective)" : '');
+			foreach (poRows($db, $enqSql, 'Enquiries', $errors) as $r) $add($r['d'], $r['sp'], 'enq', null, null, $r['c'], $r['c']);
 		}
-		$effective = "e.voids_event_id IS NULL" . ($excluded ? " AND e.id NOT IN (" . implode(',', array_map('intval', array_unique($excluded))) . ")" : '');
-		$enqDate = "CASE WHEN YEAR(sc.enquirydate) > 1900 THEN DATE(sc.enquirydate) ELSE DATE(sc.commencementdate) END";
-		$enqSql = ($hasSp ? "SELECT DATE(e.business_at) d, COALESCE(esm.salesmanname, sc.salesman) sp, sc.salescaseref c
-				FROM sales_performance_enquiry_events e
-				INNER JOIN salescase sc ON sc.salescaseref = e.salescaseref
-				LEFT JOIN salesman esm ON esm.salesmancode = e.credited_salesman_code
-				WHERE e.event_type = 'received' AND $effective AND e.business_at >= '$f' AND e.business_at < DATE_ADD('$t', INTERVAL 1 DAY)
-			UNION ALL " : '')
-			. "SELECT $enqDate d, sc.salesman sp, sc.salescaseref c FROM salescase sc
-				WHERE $enqDate BETWEEN '$f' AND '$t'"
-			. ($hasSp ? " AND NOT EXISTS (SELECT 1 FROM sales_performance_enquiry_events e WHERE e.salescaseref = sc.salescaseref AND e.event_type = 'received' AND $effective)" : '');
-		foreach (poRows($db, $enqSql, 'Enquiries', $errors) as $r) $add($r['d'], $r['sp'], 'enq', null, null, $r['c'], $r['c']);
 
 		/* ------------------------------------------------------------ quotations (shared engine) */
 		if (!$chartsOnly) try {
@@ -131,37 +136,41 @@ function sdCompute($db, $from, $to, $chartsOnly = false) {
 		}
 
 		/* ------------------------------------------------------------ PO received (approved rule) */
-		$poJoin = $hasRc ? " LEFT JOIN (SELECT salescaseref, MIN(received_at) first_received FROM sales_performance_po_receipts
-				WHERE receipt_status = 'active' GROUP BY salescaseref) rc ON rc.salescaseref = sc.salescaseref" : '';
-		$poExpr = $hasRc ? "COALESCE(NULLIF(sc.podate, '" . SD_ZERO_DT . "'), rc.first_received)" : "NULLIF(sc.podate, '" . SD_ZERO_DT . "')";
-		$poSql = "SELECT DATE($poExpr) d, sc.salesman sp, sc.salescaseref c, COALESCE(ov.v, 0) v
-			FROM salescase sc $poJoin
-			LEFT JOIN (SELECT o.salescaseref, SUM(od.unitprice * (1 - od.discountpercent) * od.quantity * oo.quantity) v
-				FROM (SELECT orderno, MIN(salescaseref) salescaseref FROM ocs GROUP BY orderno) o
-				INNER JOIN ocdetails od ON od.orderno = o.orderno
-				INNER JOIN ocoptions oo ON oo.orderno = od.orderno AND oo.lineno = od.orderlineno
-				WHERE od.lineoptionno = 0 AND oo.optionno = 0 GROUP BY o.salescaseref) ov ON ov.salescaseref = sc.salescaseref
-			WHERE $poExpr >= '$f' AND $poExpr < DATE_ADD('$t', INTERVAL 1 DAY)";
-		foreach (poRows($db, $poSql, 'PO received', $errors) as $r) $add($r['d'], $r['sp'], 'po', $r['v'], $r['v'], $r['c'], $r['c']);
+		if ($wantOrders) {
+			$poJoin = $hasRc ? " LEFT JOIN (SELECT salescaseref, MIN(received_at) first_received FROM sales_performance_po_receipts
+					WHERE receipt_status = 'active' GROUP BY salescaseref) rc ON rc.salescaseref = sc.salescaseref" : '';
+			$poExpr = $hasRc ? "COALESCE(NULLIF(sc.podate, '" . SD_ZERO_DT . "'), rc.first_received)" : "NULLIF(sc.podate, '" . SD_ZERO_DT . "')";
+			$poSql = "SELECT DATE($poExpr) d, sc.salesman sp, sc.salescaseref c, COALESCE(ov.v, 0) v
+				FROM salescase sc $poJoin
+				LEFT JOIN (SELECT o.salescaseref, SUM(od.unitprice * (1 - od.discountpercent) * od.quantity * oo.quantity) v
+					FROM (SELECT orderno, MIN(salescaseref) salescaseref FROM ocs GROUP BY orderno) o
+					INNER JOIN ocdetails od ON od.orderno = o.orderno
+					INNER JOIN ocoptions oo ON oo.orderno = od.orderno AND oo.lineno = od.orderlineno
+					WHERE od.lineoptionno = 0 AND oo.optionno = 0 GROUP BY o.salescaseref) ov ON ov.salescaseref = sc.salescaseref
+				WHERE $poExpr >= '$f' AND $poExpr < DATE_ADD('$t', INTERVAL 1 DAY)";
+			foreach (poRows($db, $poSql, 'PO received', $errors) as $r) $add($r['d'], $r['sp'], 'po', $r['v'], $r['v'], $r['c'], $r['c']);
+		}
 
 		/* ------------------------------------------------------------ delivery challans */
-		$dcAdj = $hasAdj ? "LEFT JOIN (SELECT source_key, SUM(excluded_amount) x FROM sales_performance_adjustments
-				WHERE metric_key = 'delivery_challan' AND status = 'approved' AND adjustment_type = 'value_exclusion' GROUP BY source_key) adj
-				ON adj.source_key = CAST(d.orderno AS CHAR)" : '';
-		$dcSql = "SELECT DATE(d.orddate) d, sc.salesman sp, d.orderno k, d.salescaseref c, dv.v raw, " . ($hasAdj ? "COALESCE(adj.x, 0)" : "0") . " x
-			FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM dcs
-				WHERE orddate >= '$f' AND orddate < DATE_ADD('$t', INTERVAL 1 DAY) GROUP BY orderno) d
-			INNER JOIN salescase sc ON sc.salescaseref = d.salescaseref
-			LEFT JOIN (SELECT dd.orderno, SUM(dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity) v
-				FROM dcdetails dd
-				INNER JOIN dcoptions dop ON dop.orderno = dd.orderno AND dop.lineno = dd.orderlineno AND dop.optionno = 0 AND dop.dispatchid = dd.dispatchid
-				INNER JOIN (SELECT DISTINCT orderno FROM dcs WHERE orddate >= '$f' AND orddate < DATE_ADD('$t', INTERVAL 1 DAY)) dh ON dh.orderno = dd.orderno
-				WHERE dd.lineoptionno = 0 GROUP BY dd.orderno) dv ON dv.orderno = d.orderno
-			$dcAdj";
-		foreach (poRows($db, $dcSql, 'Delivery challans', $errors) as $r) {
-			$raw = $r['raw'] === null ? null : (float)$r['raw'];
-			$net = $raw === null ? null : max($raw - (float)$r['x'], 0);
-			$add($r['d'], $r['sp'], 'dc', $net, $raw, $r['k'], $r['c']);
+		if ($wantDeliveries) {
+			$dcAdj = $hasAdj ? "LEFT JOIN (SELECT source_key, SUM(excluded_amount) x FROM sales_performance_adjustments
+					WHERE metric_key = 'delivery_challan' AND status = 'approved' AND adjustment_type = 'value_exclusion' GROUP BY source_key) adj
+					ON adj.source_key = CAST(d.orderno AS CHAR)" : '';
+			$dcSql = "SELECT DATE(d.orddate) d, sc.salesman sp, d.orderno k, d.salescaseref c, dv.v raw, " . ($hasAdj ? "COALESCE(adj.x, 0)" : "0") . " x
+				FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM dcs
+					WHERE orddate >= '$f' AND orddate < DATE_ADD('$t', INTERVAL 1 DAY) GROUP BY orderno) d
+				INNER JOIN salescase sc ON sc.salescaseref = d.salescaseref
+				LEFT JOIN (SELECT dd.orderno, SUM(dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity) v
+					FROM dcdetails dd
+					INNER JOIN dcoptions dop ON dop.orderno = dd.orderno AND dop.lineno = dd.orderlineno AND dop.optionno = 0 AND dop.dispatchid = dd.dispatchid
+					INNER JOIN (SELECT DISTINCT orderno FROM dcs WHERE orddate >= '$f' AND orddate < DATE_ADD('$t', INTERVAL 1 DAY)) dh ON dh.orderno = dd.orderno
+					WHERE dd.lineoptionno = 0 GROUP BY dd.orderno) dv ON dv.orderno = d.orderno
+				$dcAdj";
+			foreach (poRows($db, $dcSql, 'Delivery challans', $errors) as $r) {
+				$raw = $r['raw'] === null ? null : (float)$r['raw'];
+				$net = $raw === null ? null : max($raw - (float)$r['x'], 0);
+				$add($r['d'], $r['sp'], 'dc', $net, $raw, $r['k'], $r['c']);
+			}
 		}
 
 		/* ------------------------------------------------------------ follow-ups */

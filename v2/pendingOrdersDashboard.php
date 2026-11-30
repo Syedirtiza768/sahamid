@@ -106,6 +106,8 @@ include_once('../v3/includes/sidebar.php');
 	.po-ranking-controls [hidden] { display: none; }
 	.po-ranking-list.is-expanded { max-height: 440px; overflow: auto; }
 	.po-ranking-list.is-expanded thead th { position: sticky; top: 0; z-index: 1; }
+	#po-lines-section { scroll-margin-top: 65px; }
+	.po-age-values summary { cursor: pointer; font-size: 12px; color: var(--po-blue); }
 	.po-hint { font-size: 11.5px; color: var(--po-muted); margin: 2px 2px 0; }
 
 	.po-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -231,7 +233,16 @@ include_once('../v3/includes/sidebar.php');
 			</div>
 
 			<div class="po-grid po-grid-2b">
-				<div class="po-card"><div class="po-card-head"><h3>How long orders have waited</h3><span>Days since customer PO · PKR</span></div><div class="po-card-body"><div id="c-age" class="po-chart"></div></div></div>
+				<div class="po-card">
+					<div class="po-card-head"><h3>How long orders have waited</h3><span>Days since customer PO · PKR</span></div>
+					<div class="po-card-body">
+						<div id="c-age" class="po-chart"></div>
+						<details id="po-age-values" class="po-age-values" hidden>
+							<summary>View ageing values and order lines</summary>
+							<div class="table-responsive"><table class="po-table" id="t-age-values"></table></div>
+						</details>
+					</div>
+				</div>
 				<div class="po-card">
 					<div class="po-card-head"><h3 id="t-customers-title">Customers waiting</h3><span>By pending value · click to filter</span></div>
 					<div class="po-card-body">
@@ -256,8 +267,8 @@ include_once('../v3/includes/sidebar.php');
 				</div>
 			</div>
 
-			<div class="po-card" style="margin-bottom:16px">
-				<div class="po-card-head"><h3>Pending order lines</h3><span id="po-lines-count"></span></div>
+			<div class="po-card" id="po-lines-section" style="margin-bottom:16px">
+				<div class="po-card-head"><h3 id="po-lines-title" tabindex="-1">Pending order lines</h3><span id="po-lines-count"></span></div>
 				<div class="po-card-body"><div class="table-responsive"><table class="table table-condensed po-table" id="po-lines" style="width:100%"></table></div></div>
 			</div>
 
@@ -443,8 +454,31 @@ include_once('../v3/includes/sidebar.php');
 		return shown;
 	}
 
+	function openAgeSegment(team, age) {
+		F.team = team;
+		F.age = age;
+		apply();
+		el('po-lines-section').scrollIntoView({ block: 'start' });
+		el('po-lines-title').focus({ preventScroll: true });
+	}
+
+	function renderAgeValues(teams, bands, values) {
+		el('po-age-values').hidden = false;
+		el('t-age-values').innerHTML = '<thead><tr><th scope="col">Team</th>' + bands.map(function (b) {
+			return '<th scope="col" class="num">' + esc(b) + '</th>';
+		}).join('') + '</tr></thead><tbody>' + teams.map(function (team) {
+			return '<tr><th scope="row">' + esc(team) + '</th>' + bands.map(function (b) {
+				var value = values[team + '|' + b] || 0;
+				return '<td class="num">' + (value ? '<button type="button" class="po-link-btn" aria-controls="po-lines-section" aria-label="' +
+					esc('View pending lines for ' + team + ', ' + b + ', ' + pkr(value)) + '" data-team="' + esc(team) + '" data-band="' + esc(b) + '">' +
+					num(value) + '</button>' : '0') + '</td>';
+			}).join('') + '</tr>';
+		}).join('') + '</tbody>';
+	}
+
 	function renderCharts(rows) {
 		if (!rows.length) {
+			el('po-age-values').hidden = true;
 			ranked('c-brand', []);
 			ranked('c-qty', []);
 			['c-team', 'c-brand', 'c-share', 'c-qty', 'c-age'].forEach(emptyChart);
@@ -519,9 +553,12 @@ include_once('../v3/includes/sidebar.php');
 				this.points.slice().reverse().forEach(function (p) { if (p.y) s += '<br><span style="color:' + p.color + '">●</span> ' + esc(p.series.name) + ': ' + pkr(p.y); });
 				return s + '<br><b>Total: ' + pkr(this.points[0].total) + '</b>';
 			} },
-			plotOptions: { column: { stacking: 'normal', borderColor: '#fff', borderWidth: 1, maxPointWidth: 70, cursor: 'pointer', point: { events: { click: function () { setFilter('age', this.category); } } } } },
+			plotOptions: { column: { stacking: 'normal', borderColor: '#fff', borderWidth: 1, maxPointWidth: 70, cursor: 'pointer', point: { events: { click: function () {
+				if (this.y) openAgeSegment(this.series.name, this.category);
+			} } } } },
 			series: teamOrder.map(function (t) { return { name: t, color: teamColor(t), data: bands.map(function (b) { return { y: cell[t + '|' + b] || 0, color: dim('age', b, teamColor(t)) }; }) }; })
 		});
+		renderAgeValues(teamOrder, bands, cell);
 	}
 
 	function renderMatrix(rows) {
@@ -773,6 +810,10 @@ include_once('../v3/includes/sidebar.php');
 		var tm = td.getAttribute('data-team'), br = td.getAttribute('data-brand');
 		var same = F.team === tm && F.brand === br;
 		F.team = same ? null : tm; F.brand = same ? null : br; apply();
+	});
+	el('t-age-values').addEventListener('click', function (e) {
+		var button = e.target.closest('button[data-band]');
+		if (button) openAgeSegment(button.dataset.team, button.dataset.band);
 	});
 	['t-customers', 't-people'].forEach(function (id) {
 		el(id).addEventListener('click', function (e) { var tr = e.target.closest('tr.po-click'); if (tr) setFilter(tr.getAttribute('data-k'), tr.getAttribute('data-v')); });

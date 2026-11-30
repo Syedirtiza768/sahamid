@@ -17,13 +17,14 @@ $title = 'Sales Performance Dashboard';
 include_once('config.php'); // -> ../includes/session.inc : $db, $_SESSION, $NewRootPath
 require_once __DIR__ . '/includes/salesExecutiveData.php';
 require_once __DIR__ . '/includes/salesReportTrends.php';
+$isDrilldown = isset($_GET['drill']);
 
 // Company-wide figures: the Sales Dashboard, director reports or the all-teams sales performance view.
 // userHasPermission() also passes '*' (admins).
 $allowed = userHasPermission($db, 'sales_dashboard') || userHasPermission($db, 'directorreports')
 	|| userHasPermission($db, 'sales_performance_view_all');
 if (!$allowed) {
-	if (isset($_GET['data'])) {
+	if (isset($_GET['data']) || $isDrilldown) {
 		header('Content-Type: application/json; charset=utf-8');
 		http_response_code(403);
 		echo json_encode(['error' => 'forbidden']);
@@ -48,7 +49,7 @@ $validPeriod = in_array($range, ['mtd', 'qtd', 'ytd', 'custom'], true) && ($rang
 $dates = sxPeriod($validPeriod ? $range : 'mtd', $from, $to, $today);
 $P = ['range' => $dates['preset'], 'from' => $dates['start'], 'to' => $dates['end'], 'asOf' => $dates['end'], 'today' => $today];
 
-if (isset($_GET['data'])) {
+if (isset($_GET['data']) || $isDrilldown) {
 	header('Content-Type: application/json; charset=utf-8');
 	header('Cache-Control: no-store');
 	if (!$validPeriod) {
@@ -56,9 +57,14 @@ if (isset($_GET['data'])) {
 		echo json_encode(['error' => 'Choose a valid date range ending today or earlier.']);
 		exit;
 	}
-	$payload = sdCompute($db, $P['from'], $P['to']);
 	$teamErrors = [];
 	$teamMap = poTeamMap($db, $teamErrors);
+	if ($isDrilldown) {
+		require_once __DIR__ . '/includes/salesReportDrilldown.php';
+		salesReportSendDrilldown($db, $_GET, $P['from'], $P['to'], $teamMap, 'all', null, $teamErrors);
+		exit;
+	}
+	$payload = sdCompute($db, $P['from'], $P['to']);
 	$payload['salesTrends'] = salesReportTrends($db, $P['from'], $P['to'], $payload, $teamMap, 'all', null, true);
 	$payload['errors'] = array_merge($payload['errors'], $teamErrors, $payload['salesTrends']['errors']);
 	$payload['period'] = $P;

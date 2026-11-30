@@ -14,6 +14,10 @@
         ['ar', 'Outstanding receivables', 'Open invoice balance at each cutoff, after allocations and applicable withholding.']
     ];
     var colours = ['#2275ae', '#0d8069', '#a75d08', '#7952b3', '#b64558', '#235569', '#4f7c32', '#555a91'];
+    var amountMetrics = new Set(['quote', 'po', 'dc', 'invoice', 'ar']);
+    var invoiceDocument = ['Invoice', 'PDFInvoice.php?InvoiceNo='];
+    var documentLinks = { quote: ['Quotation', 'PDFQuotation.php?QuotationNo='], dc: ['Delivery challan', 'PDFDCh.php?DCNo='],
+        invoice: invoiceDocument, invoiceCount: invoiceDocument, ar: invoiceDocument };
     var whole = new Intl.NumberFormat('en-PK');
     var money = new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
     var escape = function (value) {
@@ -24,6 +28,7 @@
     var plotInstances = [];
     var active;
     var detail = { metric: 'open', cutoff: null, team: 'all' };
+    var recordRequest;
 
     function dateLabel(bucket) {
         return bucket.from + ' to ' + bucket.to + (bucket.partial ? ' (partial)' : '');
@@ -35,9 +40,10 @@
 
     function tableValue(metric, bucket, team, label, value, format) {
         var text = format(value);
-        if (!enquiryMetrics[metric] || value <= 0) return text;
-        var description = 'View ' + text + ' cases for ' + enquiryMetrics[metric] + ', ' + label + ', ' + dateLabel(bucket);
-        return '<button type="button" class="sr-drill-count" aria-controls="sr-enquiries" aria-label="' + escape(description) +
+        if (!value) return text;
+        var description = 'View records for ' + metrics.find(function (entry) { return entry[0] === metric; })[1] + ', ' +
+            label + ', ' + dateLabel(bucket) + ', ' + text;
+        return '<button type="button" class="sr-drill-count" aria-controls="' + (enquiryMetrics[metric] ? 'sr-enquiries' : 'sr-records') + '" aria-label="' + escape(description) +
             '" data-cutoff="' + escape(bucket.to) + '" data-team="' + escape(team) + '">' + text + '</button>';
     }
 
@@ -59,6 +65,110 @@
         renderEnquiries(buckets, teams);
         document.getElementById('sr-enquiries').scrollIntoView({ block: 'start' });
         document.getElementById('sr-enquiry-title').focus({ preventScroll: true });
+    }
+
+    function hideRecords() {
+        if (recordRequest) recordRequest.abort();
+        recordRequest = null;
+        document.getElementById('sr-records').hidden = true;
+    }
+
+    function recordLink(path, code) {
+        return code ? '<a href="' + escape(active.root + path + encodeURIComponent(code)) + '">' + escape(code) + '</a>' : '—';
+    }
+
+    function renderRecordRows(host, metric, rows, teams) {
+        var documentLink = documentLinks[metric];
+        var showCount = metric === 'invoiceCount';
+        var showAmount = amountMetrics.has(metric) || showCount;
+        var teamNames = new Map(teams);
+        var headings = [metric === 'ar' ? 'Posted date' : 'Date', 'Sales case', 'Customer', 'Salesperson', 'Team'];
+        if (documentLink) headings.unshift(documentLink[0]);
+        if (showCount) headings.push('Invoice postings');
+        if (showAmount) headings.push(metric === 'ar' ? 'Open balance' : 'Amount');
+        var pageSize = 40;
+        var first = 0;
+        var toolbar = host.querySelector('.sr-record-toolbar');
+        var grid = host.querySelector('.sr-record-grid');
+
+        function renderPage() {
+            var end = Math.min(first + pageSize, rows.length);
+            toolbar.querySelector('span').textContent = whole.format(first + 1) + '–' + whole.format(end) + ' of ' + whole.format(rows.length) + ' records';
+            toolbar.querySelector('[data-direction="-1"]').disabled = first === 0;
+            toolbar.querySelector('[data-direction="1"]').disabled = end === rows.length;
+            grid.innerHTML = '<table class="table table-striped sr-table"><thead><tr>' + headings.map(function (heading) {
+                return '<th scope="col">' + escape(heading) + '</th>';
+            }).join('') + '</tr></thead><tbody>' + rows.slice(first, end).map(function (row) {
+                return '<tr>' + (documentLink ? '<td>' + recordLink(documentLink[1], row.document) + '</td>' : '') +
+                    '<td>' + escape(row.date) + '</td><td>' + recordLink('salescase/salescaseview.php?salescaseref=', row.case) + '</td>' +
+                    '<td>' + escape(row.customer || '—') + '</td><td>' + escape(row.salesperson || '—') + '</td><td>' + escape(teamNames.get(String(row.team))) + '</td>' +
+                    (showCount ? '<td class="sr-number">' + whole.format(row.count) + '</td>' : '') +
+                    (showAmount ? '<td class="sr-number">' + (row.value === null ? '—' : money.format(row.value)) + '</td>' : '') + '</tr>';
+            }).join('') + '</tbody></table>';
+        }
+
+        toolbar.onclick = function (event) {
+            var button = event.target.closest('[data-direction]');
+            if (!button) return;
+            first += Number(button.dataset.direction) * pageSize;
+            renderPage();
+            if (button.disabled) toolbar.querySelector('button:not(:disabled)').focus();
+        };
+        renderPage();
+    }
+
+    function openRecords(metric, bucket, team, teams) {
+        var host = document.getElementById('sr-records');
+        var title = metrics.find(function (entry) { return entry[0] === metric; })[1];
+        var label = team === 'all' ? 'All visible teams' : new Map(teams).get(team);
+        var format = (amountMetrics.has(metric) ? money : whole).format;
+        var chartValue = teams.reduce(function (total, item) {
+            return total + (team === 'all' || team === item[0] ? readValue(bucket, metric, item[0]) : 0);
+        }, 0);
+        host.innerHTML = '<h3 id="sr-record-title" tabindex="-1">' + escape(title) + '</h3><p>' + escape(label) + ' · ' +
+            escape(metric === 'ar' ? 'As of ' + bucket.to : dateLabel(bucket)) + ' · ' + format(chartValue) + '</p>' +
+            '<div class="sr-record-results" aria-busy="true"><p class="sr-message" role="status">Loading records…</p></div>';
+        host.hidden = false;
+        host.scrollIntoView({ block: 'start' });
+        host.querySelector('h3').focus({ preventScroll: true });
+
+        var period = active.data.period;
+        var query = new URLSearchParams({ range: 'custom', from: period.from, to: period.to, team: period.team, sp: period.sp,
+            drill: metric, bucketFrom: bucket.from, bucketTo: bucket.to, segment: team,
+            visibleTeams: teams.map(function (item) { return item[0]; }).join(',') });
+        var request = new AbortController();
+        recordRequest = request;
+        var result = host.querySelector('.sr-record-results');
+        fetch(window.location.pathname + '?' + query.toString(), { credentials: 'same-origin', cache: 'no-store', signal: request.signal })
+            .then(function (response) {
+                return response.json().then(function (data) {
+                    if (!response.ok) throw new Error(data.error);
+                    return data.rows;
+                });
+            }).then(function (rows) {
+                if (recordRequest !== request) return;
+                result.setAttribute('aria-busy', 'false');
+                if (!rows.length) {
+                    result.innerHTML = '<p class="sr-message" role="status">No current ERP records match this segment. Refresh the report for updated figures.</p>';
+                    return;
+                }
+                var currentValue = rows.reduce(function (sum, row) { return sum + (amountMetrics.has(metric) ? row.value || 0 : row.count); }, 0);
+                result.innerHTML = (format(currentValue) === format(chartValue) ? '' :
+                    '<p class="sr-message" role="status">The current records total ' + format(currentValue) + '.</p>') +
+                    '<div class="sr-record-toolbar"><span role="status"></span><button type="button" class="btn btn-default btn-sm" data-direction="-1">Previous</button>' +
+                    '<button type="button" class="btn btn-default btn-sm" data-direction="1">Next</button></div><div class="table-responsive sr-record-grid"></div>';
+                renderRecordRows(result, metric, rows, teams);
+            }).catch(function () {
+                if (recordRequest !== request) return;
+                result.setAttribute('aria-busy', 'false');
+                result.innerHTML = '<p class="sr-message" role="status">Could not load these records. Select the chart segment again to retry.</p>';
+            });
+    }
+
+    function openDetail(metric, cutoff, team, buckets, teams) {
+        hideRecords();
+        if (enquiryMetrics[metric]) openEnquiries(metric, cutoff, team, buckets, teams);
+        else openRecords(metric, buckets.find(function (bucket) { return bucket.to === cutoff; }), String(team), teams);
     }
 
     function renderEnquiries(buckets, teams) {
@@ -121,6 +231,7 @@
     }
 
     function render() {
+        hideRecords();
         var grain = document.getElementById('sr-grain').value;
         var buckets = active.data.series[grain] || [];
         var teams = Object.entries(active.data.teams).map(function (team) {
@@ -156,8 +267,7 @@
         grid.replaceChildren();
         metrics.forEach(function (entry) {
             var metric = entry[0];
-            var enquiryDrill = !!enquiryMetrics[metric];
-            var financial = ['quote', 'po', 'dc', 'invoice', 'ar'].indexOf(metric) >= 0;
+            var financial = amountMetrics.has(metric);
             var toText = (financial ? money : whole).format;
             var card = document.createElement('section');
             card.className = 'sr-card';
@@ -167,13 +277,10 @@
                 card.insertAdjacentHTML('beforeend', '<p class="sr-message">Data unavailable for this report.</p>');
                 return;
             }
-            if (enquiryDrill) {
-                card.insertAdjacentHTML('beforeend', '<p class="sr-drill-hint">Select a bar or a count in the table to see the cases.</p>');
-                card.addEventListener('click', function (event) {
-                    var button = event.target.closest('.sr-drill-count');
-                    if (button) openEnquiries(metric, button.dataset.cutoff, button.dataset.team, buckets, teams);
-                });
-            }
+            card.addEventListener('click', function (event) {
+                var button = event.target.closest('.sr-drill-count');
+                if (button) openDetail(metric, button.dataset.cutoff, button.dataset.team, buckets, teams);
+            });
             if (metric === 'ar' || metric === 'invoice') {
                 var final = buckets[buckets.length - 1];
                 var total = teams.reduce(function (sum, team) {
@@ -198,11 +305,11 @@
                     title: { text: null }, credits: { enabled: false },
                     xAxis: { categories: buckets.map(function (bucket) { return bucket.label + (bucket.partial ? '*' : ''); }) },
                     yAxis: { title: { text: financial ? 'PKR' : 'Count' }, allowDecimals: financial },
-                    plotOptions: { column: enquiryDrill ? {
+                    plotOptions: { column: {
                         stacking: 'normal', cursor: 'pointer', point: { events: { click: function () {
-                            if (this.y > 0) openEnquiries(metric, buckets[this.x].to, this.series.options.id, buckets, teams);
+                            if (this.y) openDetail(metric, buckets[this.x].to, this.series.options.id, buckets, teams);
                         } } }
-                    } : { stacking: 'normal' } },
+                    } },
                     tooltip: { shared: true, formatter: function () {
                         var points = this.points || [this];
                         var index = points[0].point.x;
@@ -220,7 +327,7 @@
             }
             var table = renderTable(metric, teams, buckets, toText);
             card.insertAdjacentHTML('beforeend', '<details' + (!window.Highcharts || metric === 'ar' ? ' open' : '') +
-                '><summary>View ' + (grain === 'month' ? 'monthly' : 'weekly') + (enquiryDrill ? ' counts and cases' : ' values') + '</summary>' + table + '</details>');
+                '><summary>View ' + (grain === 'month' ? 'monthly' : 'weekly') + ' values and records</summary>' + table + '</details>');
         });
         renderEnquiries(buckets, teams);
     }

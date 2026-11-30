@@ -20,11 +20,12 @@ $title = 'Sales Executive Report';
 include_once('config.php'); // -> ../includes/session.inc : $db, $_SESSION, $NewRootPath, ecif()
 include_once(__DIR__ . '/includes/salesExecutiveData.php');
 require_once __DIR__ . '/includes/salesReportTrends.php';
+$isDrilldown = isset($_GET['drill']);
 
 // Directors only for now. userHasPermission() also passes holders of '*' (admins).
 // The sidebar link and the Reports hub link use the same check.
 if (!userHasPermission($db, 'directorreports')) {
-	if (isset($_GET['data'])) {
+	if (isset($_GET['data']) || $isDrilldown) {
 		header('Content-Type: application/json; charset=utf-8');
 		http_response_code(403);
 		echo json_encode(['error' => 'forbidden']);
@@ -48,14 +49,20 @@ $teamMap = poTeamMap($db, $teamErrors);
 $validTeam = is_string($team) && ($team === 'all' || $team === 'unassigned' || isset($teamMap['teams'][$team]));
 
 /* ======================================================= JSON data endpoint */
-if (isset($_GET['data'])) {
+if (isset($_GET['data']) || $isDrilldown) {
 	header('Content-Type: application/json; charset=utf-8');
 	if (!$validTeam || (!$S && !in_array($person, ['', 'all'], true)) || ($range === 'custom' && !salesReportValidCustom($from, $to))) {
 		http_response_code(400);
 		echo json_encode(['error' => 'Choose a valid team, salesperson and date range.']);
 		exit;
 	}
-	$cacheKey = 'salesExec-v4-' . md5(serialize([$P, $person, $team, $teamMap, salesReportToday()]));
+	if ($isDrilldown) {
+		header('Cache-Control: no-store');
+		require_once __DIR__ . '/includes/salesReportDrilldown.php';
+		salesReportSendDrilldown($db, $_GET, $P['start'], $P['end'], $teamMap, $team, $S, $teamErrors);
+		exit;
+	}
+	$cacheKey = 'salesExec-v5-' . md5(serialize([$P, $person, $team, $teamMap, salesReportToday()]));
 	if (!isset($_GET['nocache'])) {
 		$hit = @mysqli_query($db, "SELECT value FROM `" . sxCacheTable($db) . "` WHERE unique_key = '" . sxEsc($db, $cacheKey) . "'
 			AND refreshed_at > DATE_SUB(NOW(), INTERVAL " . SX_CACHE_MINUTES . " MINUTE) LIMIT 1");
