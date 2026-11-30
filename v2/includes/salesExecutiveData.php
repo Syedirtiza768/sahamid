@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/salesReportInvoiceSource.php';
 /**
  * Sales Executive Report: data layer.
  *
@@ -45,13 +46,13 @@ function sxValidDate($d) {
 }
 
 /** Resolve the date range from a preset or custom dates, plus the calendar months it touches. */
-function sxPeriod($preset, $from, $to) {
-	$today = date('Y-m-d');
-	$Y = (int)date('Y');
+function sxPeriod($preset, $from, $to, $today = null) {
+	$today = $today ?? date('Y-m-d');
+	$Y = (int)substr($today, 0, 4);
 	switch ($preset) {
-		case 'mtd':      $s = date('Y-m-01'); $e = $today; break;
-		case 'qtd':      $q = intdiv((int)date('n') - 1, 3) * 3 + 1; $s = sprintf('%04d-%02d-01', $Y, $q); $e = $today; break;
-		case 'last12':   $s = date('Y-m-01', strtotime('-11 months', strtotime(date('Y-m-01')))); $e = $today; break;
+		case 'mtd':      $s = substr($today, 0, 7) . '-01'; $e = $today; break;
+		case 'qtd':      $q = intdiv((int)substr($today, 5, 2) - 1, 3) * 3 + 1; $s = sprintf('%04d-%02d-01', $Y, $q); $e = $today; break;
+		case 'last12':   $s = date('Y-m-01', strtotime('-11 months', strtotime(substr($today, 0, 7) . '-01'))); $e = $today; break;
 		case 'lastyear': $s = ($Y - 1) . '-01-01'; $e = ($Y - 1) . '-12-31'; break;
 		case 'custom':
 			if (sxValidDate($from) && sxValidDate($to)) {
@@ -122,22 +123,34 @@ function sxCaseStatus($poDate, $hasQuote, $quote, $reason) {
 /**
  * Compute the whole report payload. $P is from sxPeriod(), $S from sxSalesperson().
  */
-function sxCompute($db, $P, $S) {
+function sxCompute($db, $P, $S, $teamScope = null) {
 	$GLOBALS['sxErrors'] = [];
 	$s = $P['start']; $e = $P['end'];
 	$today = date('Y-m-d');
-	$codeF   = $S ? " AND cb.salesman = '" . sxEsc($db, $S['code']) . "'" : '';
-	$nameF   = $S ? " AND sc.salesman = '" . sxEsc($db, $S['name']) . "'" : '';
+	$codes = $S ? [$S['code']] : null;
+	$names = $S ? [$S['name']] : null;
+	if ($teamScope !== null) {
+		$codes = $codes === null ? $teamScope['codes'] : array_intersect($codes, $teamScope['codes']);
+		$names = $names === null ? $teamScope['names'] : array_intersect($names, $teamScope['names']);
+	}
+	$filter = function ($column, $values) use ($db, $teamScope, $S) {
+		if ($values === null) return '';
+		$match = $values ? "$column IN ('" . implode("','", array_map(function ($v) use ($db) { return sxEsc($db, $v); }, $values)) . "')" : '1 = 0';
+		if (!$S && !empty($teamScope['unassigned'])) {
+			$known = strpos($column, 'sc.') === 0 ? $teamScope['assignedNames'] : $teamScope['assignedCodes'];
+			$match = $known ? "COALESCE(TRIM($column), '') NOT IN ('" . implode("','", array_map(function ($v) use ($db) { return sxEsc($db, $v); }, $known)) . "')" : '1 = 1';
+		}
+		return " AND ($match)";
+	};
+	$codeF = $filter('cb.salesman', $codes);
+	$nameF = $filter('sc.salesman', $names);
 	$branch  = function ($alias) { return " LEFT JOIN custbranch cb ON cb.branchcode = $alias.branchcode AND cb.debtorno = $alias.debtorno"; };
 	$monthOf = function ($col) { return "DATE_FORMAT($col, '%Y-%m')"; };
 
 	// One row per invoice number, dated in the period, not returned or in progress, and with a
 	// posting (debtortrans type 10) that has not been reversed. Both invoice measures use this set,
 	// so posted amount and line value cover the same invoices and differ only by tax.
-	$INV = "(SELECT inv.invoiceno, MIN(inv.debtorno) debtorno, MIN(inv.branchcode) branchcode, MIN(inv.invoicesdate) invoicesdate
-		FROM invoice inv WHERE inv.returned = 0 AND inv.inprogress = 0 AND inv.invoicesdate BETWEEN '$s' AND '$e'
-		AND EXISTS (SELECT 1 FROM debtortrans pt WHERE pt.type = 10 AND pt.transno = inv.invoiceno AND pt.reversed = 0)
-		GROUP BY inv.invoiceno)";
+	$INV = salesReportPostedInvoiceHeaders($s, $e);
 	$OCS = "(SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM ocs GROUP BY orderno)";
 	$DCS = "(SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM dcs GROUP BY orderno)";
 	$DC_LINE  = "dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity";
@@ -157,10 +170,10 @@ function sxCompute($db, $P, $S) {
 	foreach ($salesmen as $m) $byCode[$m['salesmancode']] = $m;
 	$monthCount = count($P['months']);
 	if ($S) {
-		$annualTarget = $S['target'];
+		$annualTarget = in_array($S['code'], $codes, true) ? $S['target'] : 0;
 	} else {
 		$annualTarget = 0.0;
-		foreach ($salesmen as $m) if ((int)$m['current'] === 1) $annualTarget += (float)$m['target'];
+		foreach ($salesmen as $m) if ((int)$m['current'] === 1 && ($codes === null || in_array($m['salesmancode'], $codes, true))) $annualTarget += (float)$m['target'];
 	}
 	$monthlyTarget = $annualTarget / 12;
 	$periodTarget  = $monthlyTarget * $monthCount;
@@ -235,7 +248,7 @@ function sxCompute($db, $P, $S) {
 	$soRows = sxRows($db, "SELECT SUM(sd.unitprice * (1 - sd.discountpercent) * sd.quantity) v
 		FROM salesorders so INNER JOIN salesorderdetails sd ON sd.orderno = so.orderno
 		WHERE so.quotation = 0 AND so.orddate BETWEEN '$s' AND '$e'"
-		. ($S ? " AND so.salesperson = '" . sxEsc($db, $S['code']) . "'" : ''), 'Sales orders');
+		. $filter('so.salesperson', $codes), 'Sales orders');
 	$salesOrders = $soRows === null ? null : (float)$soRows[0]['v'];
 
 	/* ---------------------------------------------------------------- DC raised in period */
@@ -315,9 +328,17 @@ function sxCompute($db, $P, $S) {
 
 	/* ---------------------------------------------------------------- cart today */
 	$cartF = '';
-	if ($S) {
-		$keys = array_filter([$S['code'], $S['name'], $S['userid']], function ($k) { return $k !== ''; });
-		$cartF = " AND si.salesperson IN ('" . implode("','", array_map(function ($k) use ($db) { return sxEsc($db, $k); }, $keys)) . "')";
+	if ($codes !== null) {
+		$keys = array_merge($codes, $names);
+		foreach ($salesmen as $m) if (in_array($m['salesmancode'], $codes, true)) $keys[] = (string)$m['userid'];
+		$keys = array_values(array_unique(array_filter($keys, 'strlen')));
+		$cartF = $keys ? " AND si.salesperson IN ('" . implode("','", array_map(function ($k) use ($db) { return sxEsc($db, $k); }, $keys)) . "')" : ' AND 1 = 0';
+		if (!$S && !empty($teamScope['unassigned'])) {
+			$assigned = array_merge($teamScope['assignedCodes'], $teamScope['assignedNames']);
+			foreach ($salesmen as $m) if (in_array($m['salesmancode'], $teamScope['assignedCodes'], true)) $assigned[] = (string)$m['userid'];
+			$assigned = array_values(array_unique(array_filter($assigned, 'strlen')));
+			$cartF = $assigned ? " AND COALESCE(TRIM(si.salesperson), '') NOT IN ('" . implode("','", array_map(function ($k) use ($db) { return sxEsc($db, $k); }, $assigned)) . "')" : '';
+		}
 	}
 	$cartRows = sxRows($db, "SELECT si.salesperson sp, SUM(si.issued * sm.materialcost) v
 		FROM stockissuance si INNER JOIN stockmaster sm ON sm.stockid = si.stockid
@@ -432,6 +453,7 @@ function sxCompute($db, $P, $S) {
 	$people = $S ? [$byCode[$S['code']] ?? ['salesmancode' => $S['code'], 'salesmanname' => $S['name'], 'target' => $S['target'], 'current' => 1, 'userid' => $S['userid']]]
 		: array_values(array_filter($salesmen, function ($m) { return (int)$m['current'] === 1; }));
 	foreach ($people as $m) {
+		if ($codes !== null && !in_array($m['salesmancode'], $codes, true)) continue;
 		$code = $m['salesmancode']; $name = $m['salesmanname'];
 		$tgt = (float)$m['target'] / 12 * $monthCount;
 		$inv = (float)($invByCode[$code] ?? 0);
@@ -446,7 +468,7 @@ function sxCompute($db, $P, $S) {
 			'outstanding' => (float)($outByName[$name] ?? 0),
 			'cart' => $cartV];
 	}
-	if (!$S && isset($invByCode['']) && $invByCode[''] > 0) {
+	if (!$S && ($teamScope === null || $teamScope['unassigned']) && isset($invByCode['']) && $invByCode[''] > 0) {
 		$team[] = ['code' => '', 'name' => 'Branch without salesperson', 'target' => 0, 'invoiced' => $invByCode[''],
 			'achievement' => null, 'po' => 0, 'quoted' => 0, 'win' => null, 'pipeline' => 0, 'pendingDc' => 0, 'outstanding' => 0, 'cart' => 0];
 	}
@@ -456,7 +478,7 @@ function sxCompute($db, $P, $S) {
 	return [
 		'period' => ['start' => $s, 'end' => $e, 'preset' => $P['preset'], 'months' => array_keys($P['months']),
 			'monthLabels' => array_values($P['months']), 'monthCount' => $monthCount],
-		'scope' => $S ? $S['name'] : 'All salespeople',
+		'scope' => ($teamScope ? $teamScope['label'] . ' · ' : '') . ($S ? $S['name'] : 'All salespeople'),
 		'kpi' => [
 			'target' => $num($periodTarget), 'annualTarget' => $num($annualTarget),
 			'invoiced' => $invoiced, 'achievement' => ($invoiced !== null && $periodTarget > 0) ? $invoiced['v'] / $periodTarget : null,

@@ -1,0 +1,27 @@
+#sales-teams { background: #f3f6f9; }
+.st-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 22px; padding: 24px; border: 1px solid #dae5ee; border-radius: 10px; background: #fff; }
+.st-header h1 { margin: 0 0 6px; color: #173453; font-size: 28px; font-weight: 700; }
+.st-header p, .st-toolbar p, .st-empty { margin: 0; color: #52677d; }
+.st-toolbar { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.st-toolbar > div { flex: 1 1 220px; max-width: 360px; }
+.st-toolbar p { padding-bottom: 7px; }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.st-card { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; border: 1px solid #dae5ee; border-radius: 8px; background: #fff; }
+.st-card-body { flex: 1; padding: 17px; }
+.st-card h2 { margin: 0 0 9px; font-size: 18px; color: #173453; font-weight: 700; }
+.st-card h3 { margin: 16px 0 8px; font-size: 14px; font-weight: 600; color: #52677d; }
+.st-card p { margin: 0; color: #334d65; }
+.st-card p strong { margin-right: 4px; }
+.st-members { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.st-members li { padding: 4px 8px; border-radius: 4px; background: #edf3f8; color: #334d65; }
+.st-actions { display: flex; gap: 8px; padding: 10px 17px; border-top: 1px solid #e5edf3; }
+.st-danger { color: #a72934; }
+.st-issues { margin-bottom: 14px; padding: 10px 14px; border: 1px solid #e6d5ab; border-radius: 6px; background: #fffbef; }
+.st-issues summary { cursor: pointer; font-weight: 600; color: #624907; }
+.st-issues p { margin: 8px 0 4px; }
+.st-empty { padding: 22px 0; }
+#sales-teams [hidden], #st-modal [hidden] { display: none; }
+#st-modal .select2-container { width: 100% !important; }
+#st-modal .select2-selection--single { height: 34px; }
+#st-modal .select2-selection--single .select2-selection__rendered { line-height: 32px; }
+#st-modal .select2-selection--single .select2-selection__arrow { height: 32px; }

@@ -15,7 +15,8 @@
 $active = 'sales_performance_dashboard';
 $title = 'Sales Performance Dashboard';
 include_once('config.php'); // -> ../includes/session.inc : $db, $_SESSION, $NewRootPath
-include_once(__DIR__ . '/includes/salesPerformanceDashData.php');
+require_once __DIR__ . '/includes/salesExecutiveData.php';
+require_once __DIR__ . '/includes/salesReportTrends.php';
 
 // Company-wide figures: the Sales Dashboard, director reports or the all-teams sales performance view.
 // userHasPermission() also passes '*' (admins).
@@ -32,13 +33,34 @@ if (!$allowed) {
 	exit;
 }
 
-$weeksOptions = [4, 8, 13, 26];
-$P = sdPeriod($_GET['end'] ?? '', $_GET['weeks'] ?? 8);
+$today = salesReportToday();
+$range = $_GET['range'] ?? 'mtd';
+$from = $_GET['from'] ?? '';
+$to = $_GET['to'] ?? '';
+if (!isset($_GET['range']) && (isset($_GET['end']) || isset($_GET['weeks']))) {
+	$legacyEnd = $_GET['end'] ?? '';
+	$legacy = sdPeriod(sdValidDate($legacyEnd) ? min($legacyEnd, $today) : '', (int)($_GET['weeks'] ?? 8), $today);
+	$range = 'custom';
+	$from = $legacy['from'];
+	$to = $legacy['asOf'];
+}
+$validPeriod = in_array($range, ['mtd', 'qtd', 'ytd', 'custom'], true) && ($range !== 'custom' || salesReportValidCustom($from, $to));
+$dates = sxPeriod($validPeriod ? $range : 'mtd', $from, $to, $today);
+$P = ['range' => $dates['preset'], 'from' => $dates['start'], 'to' => $dates['end'], 'asOf' => $dates['end'], 'today' => $today];
 
 if (isset($_GET['data'])) {
 	header('Content-Type: application/json; charset=utf-8');
 	header('Cache-Control: no-store');
+	if (!$validPeriod) {
+		http_response_code(400);
+		echo json_encode(['error' => 'Choose a valid date range ending today or earlier.']);
+		exit;
+	}
 	$payload = sdCompute($db, $P['from'], $P['to']);
+	$teamErrors = [];
+	$teamMap = poTeamMap($db, $teamErrors);
+	$payload['salesTrends'] = salesReportTrends($db, $P['from'], $P['to'], $payload, $teamMap, 'all', null, true);
+	$payload['errors'] = array_merge($payload['errors'], $teamErrors, $payload['salesTrends']['errors']);
 	$payload['period'] = $P;
 	$payload['generatedAt'] = date('Y-m-d H:i:s');
 	$json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
@@ -68,7 +90,8 @@ include_once('../v3/includes/sidebar.php');
 	.sd-hero-actions .btn { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); color: #fff; }
 	.sd-hero-actions .btn:hover, .sd-hero-actions .btn:focus { background: rgba(255,255,255,.2); color: #fff; }
 
-	.sd-filters { display: grid; grid-template-columns: 150px 120px minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+	.sd-filters { display: grid; grid-template-columns: repeat(3, minmax(137px, 1fr)) minmax(0, 1.7fr); gap: 12px; align-items: end; }
+	.sd-custom-submit[hidden] { display: none; }
 	.sd-filters label, .sd-filter-label { font-size: 11.5px; font-weight: 600; color: var(--sd-ink-2); margin-bottom: 3px; display: block; }
 	.sd-filters .form-control { height: 34px; padding: 6px 9px; }
 	.sd-teams { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -173,12 +196,15 @@ include_once('../v3/includes/sidebar.php');
 
 		<div class="sp-filter-card sd-filter-card">
 			<div class="sd-filters">
-				<div><label for="f-end">Last week shown</label><input type="date" id="f-end" class="form-control" value="<?php echo htmlspecialchars($P['to']); ?>"></div>
-				<div><label for="f-weeks">Weeks</label>
-					<select id="f-weeks" class="form-control"><?php foreach ($weeksOptions as $w) { ?><option value="<?php echo $w; ?>"<?php echo $w === $P['weeks'] ? ' selected' : ''; ?>><?php echo $w; ?> weeks</option><?php } ?>
-					<?php if (!in_array($P['weeks'], $weeksOptions, true)) { ?><option value="<?php echo $P['weeks']; ?>" selected><?php echo $P['weeks']; ?> weeks</option><?php } ?></select></div>
+				<div><label for="f-range">Period</label>
+					<select id="f-range" class="form-control"><?php foreach (['mtd' => 'This month', 'qtd' => 'This quarter', 'ytd' => 'This year', 'custom' => 'Custom dates'] as $key => $label) { ?>
+						<option value="<?php echo $key; ?>"<?php echo $key === $P['range'] ? ' selected' : ''; ?>><?php echo $label; ?></option>
+					<?php } ?></select></div>
+				<div><label for="f-from">From</label><input type="date" id="f-from" class="form-control" value="<?php echo $P['from']; ?>" max="<?php echo $today; ?>"></div>
+				<div><label for="f-to">To</label><input type="date" id="f-to" class="form-control" value="<?php echo $P['to']; ?>" max="<?php echo $today; ?>"></div>
+				<div class="sd-custom-submit" id="f-custom-submit" hidden><button type="button" class="btn btn-primary" id="f-apply">Apply dates</button></div>
 				<div><span class="sd-filter-label">Teams (click to include or leave out)</span><div class="sd-teams" id="f-teams"></div></div>
-				<div><label for="f-basis">Quotation value</label>
+				<div><label for="f-basis">Quotation activity valuation</label>
 					<select id="f-basis" class="form-control">
 						<option value="mixed">Without GST; line value where GST is not set</option>
 						<option value="net">Without GST only; leave out unclassified quotations</option>
@@ -210,8 +236,9 @@ include_once('../v3/includes/sidebar.php');
 			<!-- Overview -->
 			<div class="sd-view" data-view="overview">
 				<div class="sd-kpis" id="ov-kpis"></div>
+				<?php include __DIR__ . '/includes/salesReportCharts.php'; ?>
 				<div class="sd-grid sd-grid-3">
-					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-q" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-q" style="color:var(--sd-q)"></div></div>
+					<div class="sd-card"><h3>Quotation activity value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-q" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-q" style="color:var(--sd-q)"></div></div>
 					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-po" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-po" style="color:var(--sd-po)"></div></div>
 					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-dc" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-dc" style="color:var(--sd-dc)"></div></div>
 				</div>
@@ -361,7 +388,7 @@ include_once('../v3/includes/sidebar.php');
 	var VIEWS = ['overview', 'weekly', 'teams', 'weekdays', 'stats', 'monthly', 'people', 'checks', 'methods'];
 
 	var D = null, ROWS = [], TEAMS = [], TEAM_COLOR = {}, WEEKS = [], charts = {};
-	var S = { view: 'overview', off: {}, basis: 'mixed', rev: false, team: null, wdMetric: 'q', month: null, ppScope: 'all' };
+	var S = { view: 'overview', off: Object.create(null), basis: 'mixed', rev: false, team: null, wdMetric: 'q', month: null, ppScope: 'all' };
 
 	function el(id) { return document.getElementById(id); }
 	function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -554,7 +581,7 @@ include_once('../v3/includes/sidebar.php');
 		var body = WEEKS.map(function (w) {
 			var b = wm[w.start];
 			['enq', 'q', 'rq', 'po', 'dc', 'fu'].forEach(function (m) { tot[m].n += b[m].n; tot[m].v += b[m].v; });
-			return '<tr' + (w === f ? ' class="sd-focus-row"' : '') + '><td>' + esc(w.label) + ' <span style="color:var(--sd-muted);font-weight:500">' + esc(w.range) + '</span>' + (w.partial ? ' <span class="sd-flag" title="Week still in progress">*</span>' : '') + '</td>' +
+			return '<tr' + (w === f ? ' class="sd-focus-row"' : '') + '><td>' + esc(w.label) + ' <span style="color:var(--sd-muted);font-weight:500">' + esc(w.range) + '</span>' + (w.partial ? ' <span class="sd-flag" title="Partial week">*</span>' : '') + '</td>' +
 				cols.map(function (c) {
 					if (c[0] === 'fu' && !fuKnown(w.start)) return '<td title="Follow-ups were not recorded in the ERP yet">—</td>';
 					var v = b[c[0]][c[1]];
@@ -702,7 +729,10 @@ include_once('../v3/includes/sidebar.php');
 			cnt[r.wd - 1][wIx[r.wk]]++;
 			var v = valueOf(r); if (v != null) val[r.wd - 1][wIx[r.wk]] += v;
 		});
-		WEEKS.forEach(function (w, j) { for (var i = 0; i < 6; i++) if (addDays(w.start, i) > asOf) { cnt[i][j] = null; val[i][j] = null; } });
+		WEEKS.forEach(function (w, j) { for (var i = 0; i < 6; i++) {
+			var day = addDays(w.start, i);
+			if (day < D.period.from || day > asOf) { cnt[i][j] = null; val[i][j] = null; }
+		} });
 		el('wd-h-count').textContent = (m === 'enq' ? 'Enquiry' : M.label.replace(/s$/, '').replace(/^Purchase order$/, 'PO').replace(/^Delivery challan$/, 'DC')) + ' count';
 		heat('wd-count', cnt, function (c) { return num(c); }, M.color);
 		if (M.value) {
@@ -739,7 +769,7 @@ include_once('../v3/includes/sidebar.php');
 		var html = '<thead><tr><th>Weekday</th>' + ['Quote', 'PO', 'DC'].map(function (h) { return '<th>' + h + ': ' + esc(f.label) + ' / median / z</th>'; }).join('') + '</tr></thead><tbody>';
 		for (var d = 0; d < 6; d++) {
 			html += '<tr><td>' + DAYS[d] + '</td>' + ['q', 'po', 'dc'].map(function (mm) {
-				var all = base[mm][d].filter(function (x, j) { return addDays(WEEKS[j].start, d) <= asOf; });
+				var all = base[mm][d].filter(function (x, j) { var day = addDays(WEEKS[j].start, d); return day >= D.period.from && day <= asOf; });
 				if (addDays(f.start, d) > asOf) return '<td>not reached yet</td>';
 				var x = base[mm][d][fj], z = zOf(x, all);
 				return '<td' + (z != null && Math.abs(z) > 2 ? ' style="color:var(--sd-warn);font-weight:700"' : '') + '>' + m2(x) + ' / ' + m2(median(all)) + ' / ' + zText(z) + '</td>';
@@ -798,7 +828,7 @@ include_once('../v3/includes/sidebar.php');
 			el('mo-r-' + k).innerHTML = '<strong style="color:var(--sd-ink)">Per reporting day</strong><br>' + months.map(function (m) { return esc(m.label) + ': ' + (m.days ? pkrM(bm[m.key][k].v / m.days) : '—'); }).join(' · ');
 		});
 		var part = months.filter(function (m) { return !m.whole; });
-		el('mo-note').innerHTML = (part.length ? 'Months marked * are only partly inside the weeks shown (' + part.map(function (m) { return esc(m.name) + ': ' + dm(m.from) + '–' + dm(m.to); }).join('; ') + '), so compare them by the per-reporting-day rate, not the total. ' : '') +
+		el('mo-note').innerHTML = (part.length ? 'Months marked * cover part of the month (' + part.map(function (m) { return esc(m.name) + ': ' + dm(m.from) + '–' + dm(m.to); }).join('; ') + '). Use the per-reporting-day rate for comparisons. ' : '') +
 			'Reporting days are Monday to Saturday' + (Object.keys(D.calendar || {}).length ? ', adjusted by the approved reporting calendar' : '') + '.';
 		if (!S.month || !bm[S.month]) S.month = (months.filter(function (m) { return m.whole; }).pop() || last).key;
 		el('mo-pills').innerHTML = months.map(function (m) { return '<button type="button" class="sd-pill" data-month="' + m.key + '" aria-pressed="' + (m.key === S.month) + '">' + esc(m.name) + (m.whole ? '' : '*') + '</button>'; }).join('');
@@ -850,7 +880,7 @@ include_once('../v3/includes/sidebar.php');
 			items.push(['warn', num(Object.keys(who).length) + ' salespeople are in no sales team (or several), so ' + num(un.length) + ' documents are under “Unassigned”.', Object.keys(who).sort(function (a, b) { return who[b] - who[a]; }).map(function (p) { return esc(p) + ' (' + who[p] + ')'; }).join(', ') + '. Fix this in Sales Team Groups.']);
 		}
 		if (D.followupStart && D.followupStart > D.period.from) items.push(['info', 'Follow-ups have been recorded in My Sales Activity since ' + dm(D.followupStart) + ' ' + D.followupStart.substr(0, 4) + '.', 'Earlier weeks show “—”, not zero.']);
-		if (f.partial) items.push(['info', esc(f.label) + ' is still in progress: figures run to ' + dm(D.period.asOf) + '.', 'Its comparisons will move until the week ends.']);
+		if (f.partial) items.push(['info', esc(f.label) + ' is a partial week.', 'Figures cover ' + esc(f.range) + '.']);
 		var gaps = [];
 		var d = D.period.from;
 		var active = {};
@@ -913,14 +943,16 @@ include_once('../v3/includes/sidebar.php');
 		document.querySelectorAll('.sd-view').forEach(function (v) { v.style.display = v.getAttribute('data-view') === S.view ? '' : 'none'; });
 		document.querySelectorAll('.sd-tab').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-view') === S.view); });
 		Object.keys(charts).forEach(function (k) { if (charts[k] && el(k) && el(k).offsetParent) charts[k].reflow(); });
+		if (S.view === 'overview') window.reflowSalesReportCharts();
 	}
 	function render() {
 		if (!D) return;
 		var rows = visible(), wm = byWeek(rows), f = focus();
 		renderTeamChips();
-		el('sd-hero-sub').textContent = WEEKS.length + '-week view · ' + WEEKS[0].label + '–' + f.label + ' · ' + dm(D.period.from) + ' ' + D.period.from.substr(0, 4) + ' – ' + dm(D.period.asOf) + ' ' + D.period.asOf.substr(0, 4) + (f.partial ? ' (to date)' : '');
+		el('sd-hero-sub').textContent = dm(D.period.from) + ' ' + D.period.from.substr(0, 4) + ' – ' + dm(D.period.asOf) + ' ' + D.period.asOf.substr(0, 4);
 		// Charts need a visible box to size themselves, so every view renders while shown, then the chosen one stays.
 		document.querySelectorAll('.sd-view').forEach(function (x) { x.style.display = ''; });
+		window.renderSalesReportCharts(D.salesTrends, ROOT, S.off);
 		renderOverview(rows, wm);
 		renderWeekly(rows, wm);
 		renderTeams(rows, wm);
@@ -934,7 +966,7 @@ include_once('../v3/includes/sidebar.php');
 	}
 
 	function syncUrl() {
-		var p = ['end=' + encodeURIComponent(el('f-end').value), 'weeks=' + encodeURIComponent(el('f-weeks').value), 'view=' + S.view];
+		var p = periodQuery().split('&').concat(['view=' + S.view]);
 		var off = Object.keys(S.off).filter(function (t) { return S.off[t]; });
 		if (off.length) p.push('hide=' + encodeURIComponent(off.join('|')));
 		if (S.basis !== 'mixed') p.push('basis=' + S.basis);
@@ -959,23 +991,45 @@ include_once('../v3/includes/sidebar.php');
 		setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 	}
 
+	function periodQuery() {
+		var range = el('f-range').value;
+		return 'range=' + encodeURIComponent(range) + (range === 'custom'
+			? '&from=' + encodeURIComponent(el('f-from').value) + '&to=' + encodeURIComponent(el('f-to').value) : '');
+	}
+	function syncDates() {
+		var custom = el('f-range').value === 'custom';
+		el('f-from').disabled = !custom;
+		el('f-to').disabled = !custom;
+		el('f-custom-submit').hidden = !custom;
+	}
+	var loadNumber = 0;
 	function load() {
+		if (el('f-range').value === 'custom' && (!el('f-from').value || !el('f-to').value || el('f-from').value > el('f-to').value || !el('f-to').checkValidity())) {
+			el('sd-errors').textContent = 'Choose a valid date range ending today or earlier.';
+			return;
+		}
+		var request = ++loadNumber;
 		el('sd-loading').style.display = '';
 		el('sd-content').style.display = 'none';
 		el('sd-errors').innerHTML = '';
-		fetch('salesPerformanceDashboard.php?data=1&end=' + encodeURIComponent(el('f-end').value) + '&weeks=' + encodeURIComponent(el('f-weeks').value), { credentials: 'same-origin', cache: 'no-store' })
-			.then(function (r) { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); })
+		fetch('salesPerformanceDashboard.php?data=1&' + periodQuery(), { credentials: 'same-origin', cache: 'no-store' })
+			.then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'The server answered ' + r.status + '.'); return d; }); })
 			.then(function (d) {
+				if (request !== loadNumber) return;
 				if (d.error) throw new Error(d.error);
 				D = d;
-				el('f-end').value = d.period.to;
+				el('f-from').value = d.period.from;
+				el('f-to').value = d.period.to;
 				WEEKS = [];
-				for (var s = d.period.from; s <= d.period.to; s = addDays(s, 7)) {
+				for (var s = weekStart(d.period.from); s <= d.period.to; s = addDays(s, 7)) {
 					var e = addDays(s, 6);
-					WEEKS.push({ start: s, end: e, label: 'W' + isoWeek(s), range: dm(s) + '–' + dm(addDays(s, 5)), partial: e > d.period.asOf });
+					var first = s < d.period.from ? d.period.from : s;
+					var last = e > d.period.asOf ? d.period.asOf : e;
+					WEEKS.push({ start: s, end: e, label: 'W' + isoWeek(s), range: dm(first) + '–' + dm(last), partial: first !== s || last !== e });
 				}
-				var tn = {};
+				var tn = Object.create(null);
 				d.teams.forEach(function (t) { tn[t] = 1; });
+				Object.values(d.salesTrends.teams).forEach(function (t) { tn[t] = 1; });
 				var people = d.people;
 				ROWS = d.rows.map(function (a) {
 					var p = people[a[1]] || ['?', 'Unassigned'];
@@ -1011,6 +1065,7 @@ include_once('../v3/includes/sidebar.php');
 				render();
 			})
 			.catch(function (err) {
+				if (request !== loadNumber) return;
 				el('sd-loading').style.display = 'none';
 				el('sd-errors').innerHTML = '<div class="sd-err"><strong>The dashboard could not load.</strong> ' + esc(err.message) + '</div>';
 			});
@@ -1045,8 +1100,8 @@ include_once('../v3/includes/sidebar.php');
 	el('wd-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-wd]'); if (!b) return; S.wdMetric = b.getAttribute('data-wd'); render(); });
 	el('mo-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-month]'); if (!b) return; S.month = b.getAttribute('data-month'); render(); });
 	el('pp-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-pp]'); if (!b) return; S.ppScope = b.getAttribute('data-pp'); render(); });
-	el('f-end').addEventListener('change', load);
-	el('f-weeks').addEventListener('change', load);
+	el('f-range').addEventListener('change', function () { syncDates(); if (this.value !== 'custom') load(); });
+	el('f-apply').addEventListener('click', load);
 	el('sd-refresh').addEventListener('click', load);
 	el('sd-csv').addEventListener('click', function () { if (D) csv(); });
 	el('sd-print').addEventListener('click', function () {
@@ -1055,6 +1110,7 @@ include_once('../v3/includes/sidebar.php');
 		setTimeout(function () { window.print(); showView(); }, 300);
 	});
 	window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { if (charts[k] && el(k) && el(k).offsetParent) charts[k].reflow(); }); });
+	syncDates();
 	load();
 })();
 </script>

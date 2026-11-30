@@ -50,9 +50,9 @@ function sdWeekStart($date) {
  * Weeks to show: $weeks whole weeks ending with the week that contains $endDate.
  * The default end is the last week that has finished before today.
  */
-function sdPeriod($endDate, $weeks) {
+function sdPeriod($endDate, $weeks, $today = null) {
 	$weeks = max(2, min(52, (int)$weeks));
-	$today = date('Y-m-d');
+	$today = $today ?? date('Y-m-d');
 	if (!sdValidDate($endDate)) $endDate = date('Y-m-d', strtotime(sdWeekStart($today) . ' -1 day'));
 	$lastWeek = sdWeekStart($endDate);
 	$from = date('Y-m-d', strtotime($lastWeek . ' -' . (7 * ($weeks - 1)) . ' days'));
@@ -68,16 +68,16 @@ function sdHasTable($db, $table) {
 /** A plain number for JSON: null stays null, everything else rounded to paisa. */
 function sdNum($v) { return $v === null || $v === '' ? null : round((float)$v, 2); }
 
-function sdCompute($db, $from, $to) {
+function sdCompute($db, $from, $to, $chartsOnly = false) {
 	$errors = [];
 	$notes = [];
-	$asOf = min($to, date('Y-m-d'));
+	$asOf = $to;
 	$f = sdEsc($db, $from);
 	$t = sdEsc($db, $asOf);
 	$hasSp = sdHasTable($db, 'sales_performance_enquiry_events');
 	$hasAdj = sdHasTable($db, 'sales_performance_adjustments');
 	$hasRc = sdHasTable($db, 'sales_performance_po_receipts');
-	$hasFu = sdHasTable($db, 'sales_performance_followups');
+	$hasFu = !$chartsOnly && sdHasTable($db, 'sales_performance_followups');
 
 	// People are sent once; each row points at its salesperson by position.
 	$people = [];
@@ -117,7 +117,7 @@ function sdCompute($db, $from, $to) {
 		foreach (poRows($db, $enqSql, 'Enquiries', $errors) as $r) $add($r['d'], $r['sp'], 'enq', null, null, $r['c'], $r['c']);
 
 		/* ------------------------------------------------------------ quotations (shared engine) */
-		try {
+		if (!$chartsOnly) try {
 			$service = new \SAHamid\BI\Commercial\ReportingService();
 			$request = \SAHamid\BI\Commercial\ReportingRequest::fromArray(['from' => $from, 'through' => $asOf], null);
 			foreach ($service->quotationFacts($db, $request) as $q) {
@@ -173,6 +173,8 @@ function sdCompute($db, $from, $to) {
 			}
 		}
 	}
+
+	if ($chartsOnly) return ['rows' => $rows, 'people' => array_map(function ($name) { return [(string)$name]; }, array_keys($people)), 'errors' => $errors];
 
 	/* ------------------------------------------------------------ teams */
 	$teamMap = poTeamMap($db, $errors);

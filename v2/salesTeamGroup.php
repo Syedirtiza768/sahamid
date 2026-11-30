@@ -1,363 +1,190 @@
 <?php
+$active = 'dashboard';
+$title = 'Sales Team Groups';
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/includes/pendingOrdersData.php';
 
+if (empty($_SESSION['UserID'])) {
+    header('Location: ' . $NewRootPath . 'index.php');
+    exit;
+}
 
-$active = "dashboard";
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    $reply = function ($status, $message) {
+        http_response_code($status);
+        echo json_encode(['message' => $message]);
+        exit;
+    };
 
-include_once("config.php");
-session_start();
-// if(isset($_POST['findByBranch'])){
+    // Read JSON so the ERP's legacy form escaping does not alter names used by prepared statements.
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) $reply(400, 'The team change could not be read. Reload the page and try again.');
+    $token = $input['FormID'] ?? '';
+    if (!is_string($token) || $token === '' || !hash_equals($_SESSION['FormID'] ?? '', $token)) {
+        $reply(403, 'Your session could not be verified. Reload the page and try again.');
+    }
 
-// 	$SQL = "SELECT * FROM cgdetails WHERE branchcode='".$_POST['branchCode']."'";
-// 	$res = mysqli_query($db, $SQL);
+    $action = $input['action'] ?? '';
+    $id = filter_var($input['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!in_array($action, ['create', 'edit', 'delete'], true) || ($action !== 'create' && !$id)) {
+        $reply(400, 'Choose a valid team action.');
+    }
+    try {
+        if ($action === 'delete') {
+            $stmt = $db->prepare('DELETE FROM salesteam WHERE id = ?');
+            $stmt->bind_param('i', $id);
+        } else {
+            $name = $input['name'] ?? '';
+            $lead = $input['lead'] ?? '';
+            $members = $input['members'] ?? [];
+            if (!is_string($name) || !is_string($lead) || !is_array($members) ||
+                count(array_filter($members, 'is_string')) !== count($members)) {
+                $reply(422, 'Enter a team name, lead and valid members.');
+            }
+            $name = trim($name);
+            $lead = trim($lead);
+            $members = array_unique(array_filter(array_map('trim', $members), 'strlen'));
+            foreach ($members as $member) {
+                if (strpos($member, ',') !== false) $reply(422, 'A member name contains a comma and cannot be stored in a team.');
+            }
+            $memberList = implode(',', $members);
+            if ($name === '' || $lead === '' || strlen($name) > 255 || strlen($lead) > 255 || strlen($memberList) > 255) {
+                $reply(422, 'Enter a team name and lead, and shorten any fields that exceed the team storage limit.');
+            }
+            if ($action === 'create') {
+                $stmt = $db->prepare('INSERT INTO salesteam (name, lead, members) VALUES (?, ?, ?)');
+                $stmt->bind_param('sss', $name, $lead, $memberList);
+            } else {
+                $stmt = $db->prepare('UPDATE salesteam SET name = ?, lead = ?, members = ? WHERE id = ?');
+                $stmt->bind_param('sssi', $name, $lead, $memberList, $id);
+            }
+        }
+        if (!$stmt->execute()) $reply(500, 'The team change could not be saved. Try again.');
+        if ($action === 'delete' && $stmt->affected_rows === 0) $reply(404, 'This team has already been removed.');
+    } catch (Throwable $error) {
+        $reply(500, 'The team change could not be saved. Try again.');
+    }
+    $_SESSION['sales_team_message'] = $action === 'delete' ? 'Team deleted.' : ($action === 'create' ? 'Team created.' : 'Team updated.');
+    $reply(200, $_SESSION['sales_team_message']);
+}
 
-// 	if(mysqli_num_rows($res) == 1){
+$errors = [];
+$map = poTeamMap($db, $errors);
+$people = poRows($db, 'SELECT DISTINCT salesmanname FROM salesman ORDER BY salesmanname', 'Salespeople', $errors);
+$teams = [];
+foreach ($map['teams'] as $id => $name) $teams[$id] = ['id' => $id, 'name' => $name, 'lead' => '', 'members' => []];
+foreach ($map['leadOf'] as $name => $assignments) foreach ($assignments as $id => $label) $teams[$id]['lead'] = (string)$name;
+foreach ($map['memberOf'] as $name => $assignments) foreach ($assignments as $id => $label) $teams[$id]['members'][] = (string)$name;
+uasort($teams, function ($left, $right) { return strnatcasecmp($left['name'], $right['name']); });
 
-// 		$row = mysqli_fetch_assoc($res);
-// 		echo json_encode(['status' => 'success', 'id' => $row['cgid']]);
+$options = [];
+$issues = [];
+foreach ($people as $person) {
+    $name = trim($person['salesmanname']);
+    if ($name === '') continue;
+    $options[$name] = true;
+    list($team, $note) = poTeamFor($map, $name);
+    if (!$errors && $note !== null) $issues[$name] = $note;
+}
+foreach (array_keys($map['memberOf'] + $map['leadOf']) as $name) {
+    if (!isset($options[$name])) {
+        $options[$name] = false;
+        $issues[$name] = 'is assigned to a team with no matching salesperson record.';
+    }
+}
+uksort($options, 'strnatcasecmp');
+$h = function ($value) { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); };
+$message = $_SESSION['sales_team_message'] ?? '';
+unset($_SESSION['sales_team_message']);
 
-// 	}else{
-// 		echo json_encode(['status' => 'error','id' => 'none']);
-// 	}
-
-// 	return;
-
-// }
-// if(isset($_POST['findByBranchName'])){
-
-// $SQL = "SELECT * FROM cgdetails 
-// 			INNER JOIN custbranch ON( cgdetails.branchcode = custbranch.branchcode
-// 			AND custbranch.brname LIKE '%".str_replace(" ","%",$_POST['branchName'])."%')";
-// 	$res = mysqli_query($db, $SQL);
-
-// 	if(mysqli_num_rows($res) >= 1){
-// 		$arr=[];
-// 		while($row = mysqli_fetch_assoc($res))
-// 			$arr[] = $row['cgid'];
-
-// 		echo json_encode(['status' => 'success', 'id' => $arr]);
-
-// 	}else{
-// 		echo json_encode(['status' => 'error','id' => 'none']);
-// 	}
-
-// 	return;
-
-// }
-
-include_once("includes/header.php");
-include_once("includes/sidebar.php");
+include_once __DIR__ . '/includes/header.php';
+include_once __DIR__ . '/includes/sidebar.php';
 ?>
-
-<link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/css/bootstrap.min.css">
-<script src="assets/bower_components/jquery/dist/jquery.min.js"></script>
-<script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.4.1/js/bootstrap.min.js"></script>
-<link href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.6-rc.0/css/select2.min.css" rel="stylesheet" />
-<script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.6-rc.0/js/select2.min.js"></script>
-<?php
-$SQL = "SELECT * 
-			FROM salesteam";
-$teams = mysqli_query($db, $SQL);
-
-$SQL = "SELECT * FROM salesman";
-$salesmen = mysqli_query($db, $SQL);
-
-?>
-<link rel="stylesheet" href="assets/customerGroups.css">
-<input type="hidden" id="FormID" value="<?php ec($_SESSION['FormID']); ?>">
-<div class="content-wrapper main-body">
-
-    <section class="content-header">
-        <h1 class="text-center">
-            <i class="fa fa-edit"></i>
-            Manage Sales Teams
-            <button class="btn btn-success" data-toggle="modal" data-target="#team-modal">
-                <i class="fa fa-plus"></i>
-                New Team
-            </button>
-        </h1>
-        <h3 class="text-center">
-            Search
-            <input class="filter-group-input" placeholder="Team Search" />
-            <label class="search-result-count"></label>
-        </h3>
-    </section>
-
-    <!-- Create New Team Modal -->
-    <div id="team-modal" class="modal fade" role="dialog">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <a class="close" data-dismiss="modal">×</a>
-                    <h3>New Team</h3>
-                </div>
-                <form id="create_team" name="contact" role="form">
-                    <div class="modal-body">
-                        <div class="form-group">
-                            <label for="name">Team Name</label>
-                            <input type="text" name="name" class="form-control" id="team_n">
-                        </div>
-                        <div class="form-group">
-                            <label for="email">Team Lead</label>
-                            <select class="form-control" id="team_l" name="team_lead">
-                                <option value="" selected>Choose any one</option>
-                                <?php
-                                $SQL = "SELECT * FROM salesman ";
-                                $result = mysqli_query($db, $SQL);
-                                while ($row_salesman = mysqli_fetch_assoc($result)) {
-                                ?>
-                                    <option value="<?php echo $row_salesman['salesmanname']; ?>"><?php echo $row_salesman['salesmanname']; ?></option>
-                                <?php }
-                                ?>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="message">Team Member</label>
-                            <select class="js-example-basic-multiple" id="team_m" name="team_members[]" multiple="multiple">
-                                <?php
-                                $SQL = "SELECT * FROM salesman ";
-                                $result = mysqli_query($db, $SQL);
-                                while ($row_salesman = mysqli_fetch_assoc($result)) {
-                                ?>
-                                    <option value="<?php echo $row_salesman['salesmanname']; ?>"><?php echo $row_salesman['salesmanname']; ?></option>
-                                <?php }
-                                ?>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                        <input type="submit" class="btn btn-success" id="submit">
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
+<link rel="stylesheet" href="assets/bower_components/select2/dist/css/select2.min.css">
+<link rel="stylesheet" href="assets/salesTeamGroup.css">
+<div class="content-wrapper" id="sales-teams">
     <section class="content">
-        <div class="row">
-            <div class="col-md-12">
-                <section class="group-container">
-                    <?php 
-                    if ($teams != FALSE) {
-                        while ($row = mysqli_fetch_assoc($teams)) { ?>                   
-                        <div id="group-<?php ec($row['id']); ?>" class="customer-group">
-                            <div class="group-display-view">
-                                <div class="group-name-display"><b>Team: </b><?php ec($row['name']); ?></div>
-                                <div class="group-salesman" data-code="<?php ec($row['lead']); ?>">
-                                    <b>Team Lead: </b><?php ec($row['lead']); ?>
-                                </div>
-                                <?php
-                                $members = $row['members'];
-                                $members_array = explode(",", $members);
-                                $result = count($members_array);
-                                ?>
-                                <div class="group-target"><b>Members: </b><?php ec($result); ?></div>
-                                <section class="pull-right" style="font-size:9px; padding-top: 20px">
-                                    <button class="btn btn-success editTeam" data-id="<?php ec($row['id']) ?>" data-toggle="modal" href="#team-edit-modal">
-                                        <i class="fa fa-pencil"></i></button>
-                                    <button class="btn btn-danger deleted-customer-group">&times;</button>
-                                </section>
-                            </div>
-                        </div>
-                    <?php } } ?>
-                </section>
-            </div>
+        <header class="st-header">
+            <div><h1>Sales Team Groups</h1><p>Manage which salespeople appear together in sales reports.</p></div>
+            <button type="button" class="btn btn-primary" id="st-create"<?php echo $errors ? ' disabled' : ''; ?>><i class="fa fa-plus" aria-hidden="true"></i> Create team</button>
+        </header>
+        <?php if ($message !== '') { ?><p class="alert alert-success" role="status"><?php echo $h($message); ?></p><?php } ?>
+        <?php if ($errors) { ?><p class="alert alert-danger" role="alert">Team assignments could not be loaded. Reload the page to try again.</p><?php } ?>
+        <div class="st-toolbar">
+            <div><label for="st-search">Search teams</label><input id="st-search" class="form-control" type="search" placeholder="Team, lead or member" autocomplete="off"></div>
+            <p id="st-count" aria-live="polite"></p>
         </div>
+        <?php if ($issues) { ?>
+            <details class="st-issues">
+                <summary><?php echo count($issues); ?> assignment <?php echo count($issues) === 1 ? 'issue' : 'issues'; ?></summary>
+                <p>Salespeople with missing or conflicting team assignments appear under Unassigned in reports.</p>
+                <ul><?php foreach ($issues as $name => $note) { ?><li><strong><?php echo $h($name); ?></strong> <?php echo $h($note); ?></li><?php } ?></ul>
+            </details>
+        <?php } ?>
+        <div class="st-grid" id="st-list">
+            <?php foreach ($teams as $team) { ?>
+                <article class="st-card" data-team="<?php echo $team['id']; ?>">
+                    <div class="st-card-body">
+                        <h2><?php echo $h($team['name']); ?></h2>
+                        <p><strong>Lead</strong> <?php echo $h($team['lead'] ?: 'Unassigned'); ?></p>
+                        <h3><?php echo count($team['members']); ?> <?php echo count($team['members']) === 1 ? 'member' : 'members'; ?></h3>
+                        <?php if ($team['members']) { ?>
+                            <ul class="st-members"><?php foreach ($team['members'] as $name) { ?><li><?php echo $h($name); ?></li><?php } ?></ul>
+                        <?php } ?>
+                    </div>
+                    <div class="st-actions">
+                        <button type="button" class="btn btn-default" data-action="edit" aria-label="Edit <?php echo $h($team['name']); ?>">Edit</button>
+                        <button type="button" class="btn btn-default st-danger" data-action="delete" aria-label="Delete <?php echo $h($team['name']); ?>">Delete</button>
+                    </div>
+                </article>
+            <?php } ?>
+        </div>
+        <p class="st-empty" id="st-empty" hidden><?php echo $teams ? 'No teams match your search.' : 'No sales teams have been created.'; ?></p>
     </section>
-
-    <!-- Edit Team Modal -->
-    <div id="team-edit-modal" class="modal fade" role="dialog">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <a class="close" data-dismiss="modal">×</a>
-                    <h3>New Team</h3>
-                </div>
-                <form id="edit_team" name="contact" role="form">
-                    <div class="modal-body">
-                        <div class="form-group">
-                            <input type="hidden" id="edit_team_id">
-                            <label for="name">Team Name</label>
-                            <input type="text" name="name" class="form-control" value="<?php ec($_SESSION['team_id']) ?>"
-                             id="edit_team_n">
-                        </div>
-                        <div class="form-group">
-                            <label for="email">Team Lead</label>
-                            <select class="form-control" id="edit_team_l" name="team_lead">
-                                <option value="" selected>Choose any one</option>
-                                <?php
-                                $SQL = "SELECT * FROM salesman ";
-                                $result = mysqli_query($db, $SQL);
-                                while ($row_salesman = mysqli_fetch_assoc($result)) {
-                                ?>
-                                    <option value="<?php echo $row_salesman['salesmanname']; ?>"><?php echo $row_salesman['salesmanname']; ?></option>
-                                <?php }
-                                ?>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="message">Team Member</label>
-                            <select class="js-example-basic-multiple" id="edit_team_m" name="team_members[]" multiple="multiple">
-                                <?php
-                                $SQL = "SELECT * FROM salesman ";
-                                $result = mysqli_query($db, $SQL);
-                                while ($row_salesman = mysqli_fetch_assoc($result)) {
-                                ?>
-                                    <option value="<?php echo $row_salesman['salesmanname']; ?>"><?php echo $row_salesman['salesmanname']; ?></option>
-                                <?php }
-                                ?>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                        <input type="submit" class="btn btn-success" id="submit">
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
 </div>
 
-
-
+<div class="modal fade" id="st-modal" tabindex="-1" role="dialog" aria-labelledby="st-title">
+    <div class="modal-dialog" role="document">
+        <form class="modal-content" id="st-form">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                <h2 class="modal-title" id="st-title">Create team</h2>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="FormID" value="<?php echo $h($_SESSION['FormID']); ?>">
+                <input type="hidden" name="id" id="st-id">
+                <input type="hidden" name="action" id="st-action">
+                <div id="st-fields">
+                    <div class="form-group"><label for="st-name">Team name</label><input class="form-control" id="st-name" name="name" maxlength="255" required></div>
+                    <div class="form-group"><label for="st-lead">Team lead</label>
+                        <select class="form-control" id="st-lead" name="lead" required>
+                            <option value=""></option>
+                            <?php foreach ($options as $name => $current) { ?><option value="<?php echo $h($name); ?>"><?php echo $h($name . ($current ? '' : ' (no salesperson record)')); ?></option><?php } ?>
+                        </select>
+                    </div>
+                    <div class="form-group"><label for="st-members">Team members</label>
+                        <select class="form-control" id="st-members" name="members[]" multiple>
+                            <?php foreach ($options as $name => $current) { ?><option value="<?php echo $h($name); ?>"><?php echo $h($name . ($current ? '' : ' (no salesperson record)')); ?></option><?php } ?>
+                        </select>
+                    </div>
+                </div>
+                <p id="st-confirm" hidden></p>
+                <p id="st-error" class="alert alert-danger" role="alert" hidden></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="st-save">Save team</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script src="assets/bower_components/select2/dist/js/select2.min.js"></script>
 <script>
-    $(document).ready(function() {
-        $('.js-example-basic-multiple').select2({
-            dropdownAutoWidth: true,
-            multiple: true,
-            width: '98%',
-            height: '30px',
-            placeholder: "  Select Multiple",
-            allowClear: true
-        });
-
-        $(document).on("click", ".editTeam", function() {
-            var id = $(this).data('id');
-            $.ajax({
-                type: "POST",
-                url: "api/editTeamData.php",
-                cache: false,
-                data: {
-                    id: id
-                },
-                success: function(response) {
-                    var respData = JSON.parse(response);
-                    var split = respData['members'].split(',');
-                    $(".modal-body #edit_team_m").select2().val(split).trigger('change'); 
-                    $(".modal-body #edit_team_id").val(respData['id']);
-                    $(".modal-body #edit_team_n").val(respData['name']);
-                    $(".modal-body #edit_team_l").val(respData['lead']).change();
-                },
-                error: function() {
-                    alert("Error");
-                }
-            });
-
-            // $(".modal-body #bookId").val(myBookId);
-            // As pointed out in comments, 
-            // it is unnecessary to have to manually call the modal.
-            // $('#addBookDialog').modal('show');
-        });
-
-        $("#create_team").submit(function(event) {
-            submitForm();
-            return false;
-        });
-
-        function submitForm() {
-            var name = $('#team_n').val();
-            var lead = $('#team_l').val();
-            var members = $('#team_m').val();
-            members = members.join();
-            $.ajax({
-                type: "POST",
-                url: "api/saveTeam.php",
-                cache: false,
-                data: {
-                    name: name,
-                    lead: lead,
-                    members: members
-                },
-                success: function(response) {
-                    window.location.reload();
-                },
-                error: function() {
-                    alert("Error");
-                }
-            });
-        }
-    });
-
-
-    // Edit Form
-    $("#edit_team").submit(function(event) {
-            editForm();
-            return false;
-        });
-
-        function editForm() {
-            var name = $('#edit_team_n').val();
-            var lead = $('#edit_team_l').val();
-            var members = $('#edit_team_m').val();
-            var id = $('#edit_team_id').val();
-            members = members.join();
-            $.ajax({
-                type: "POST",
-                url: "api/editTeam.php",
-                cache: false,
-                data: {
-                    id:id,
-                    name: name,
-                    lead: lead,
-                    members: members
-                },
-                success: function(response) {
-                    window.location.reload();
-                },
-                error: function() {
-                    alert("Error");
-                }
-            });
-        }
-
-
-
-        // Delete form
-    $(document.body).on("click", ".deleted-customer-group", function() {
-        let result = confirm("Are you sure you want to delete this group");
-
-        if (result) {
-
-            let group = $(this).parent().parent().parent();
-            let id = group.attr("id").split("-")[1];
-
-            $.ajax({
-                type: "POST",
-                url: "api/deleteTeam.php",
-                cache: false,
-                data: {
-                    id: id
-                },
-                success: function(response) {
-                    $('#group-' + response).remove();
-                },
-                error: function() {
-                    alert("Error");
-                }
-            });
-
-        }
-    });
+window.salesTeamGroups = <?php echo json_encode($teams, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE); ?>;
 </script>
-
+<script src="assets/salesTeamGroup.js"></script>
 <?php
-include_once("includes/footer.php");
-?>
-
-<script src="assets/customerGroups.js?v=<?php echo rand(1, 99999); ?>"></script>
-
-<?php
-include_once("includes/foot.php");
+include_once __DIR__ . '/includes/footer.php';
+include_once __DIR__ . '/includes/foot.php';
 ?>

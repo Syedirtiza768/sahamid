@@ -1,0 +1,21 @@
+.sr-charts { margin: 0 0 22px; }
+.sr-header { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.sr-header h2 { color: #173453; font-size: 22px; font-weight: 700; margin: 0 0 4px; }
+.sr-header p, .sr-card p { color: #566a7e; margin: 0; }
+.sr-header select { min-width: 120px; }
+.sr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.sr-card { min-width: 0; padding: 15px; border: 1px solid #dce5ed; border-radius: 8px; background: #fff; }
+.sr-card h3 { margin: 0 0 5px; font-size: 16px; font-weight: 700; color: #173453; }
+.sr-card summary { margin-top: 8px; color: #12639b; cursor: pointer; font-weight: 600; }
+.sr-scroll { overflow-x: auto; margin-top: 8px; }
+.sr-plot { height: 265px; }
+.sr-table { margin: 8px 0 0; }
+.sr-table th { white-space: nowrap; }
+.sr-table .sr-number { text-align: right; font-variant-numeric: tabular-nums; }
+.sr-table .sr-cutoff { font-weight: 500; color: #566a7e; }
+.sr-drill { margin-top: 14px; }
+.sr-drill label { margin-top: 8px; }
+.sr-drill select { width: auto; max-width: 100%; }
+.sr-message { padding: 14px 0; }
+@media (max-width: 820px) { .sr-grid { grid-template-columns: minmax(0, 1fr); } }
+@media print { .sr-header select, .sr-header label { display: none; } .sr-card { break-inside: avoid; } }

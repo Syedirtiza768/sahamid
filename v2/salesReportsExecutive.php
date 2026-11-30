@@ -19,6 +19,7 @@ $active = 'sales_executive';
 $title = 'Sales Executive Report';
 include_once('config.php'); // -> ../includes/session.inc : $db, $_SESSION, $NewRootPath, ecif()
 include_once(__DIR__ . '/includes/salesExecutiveData.php');
+require_once __DIR__ . '/includes/salesReportTrends.php';
 
 // Directors only for now. userHasPermission() also passes holders of '*' (admins).
 // The sidebar link and the Reports hub link use the same check.
@@ -35,21 +36,37 @@ if (!userHasPermission($db, 'directorreports')) {
 
 const SX_CACHE_MINUTES = 15;
 
-$P = sxPeriod($_GET['range'] ?? 'ytd', $_GET['from'] ?? '', $_GET['to'] ?? '');
-$S = sxSalesperson($db, $_GET['sp'] ?? 'all');
+$range = $_GET['range'] ?? 'ytd';
+$from = $_GET['from'] ?? '';
+$to = $_GET['to'] ?? '';
+$team = $_GET['team'] ?? 'all';
+$person = $_GET['sp'] ?? 'all';
+$P = sxPeriod($range, $from, $to, salesReportToday());
+$S = is_string($person) ? sxSalesperson($db, $person) : null;
+$teamErrors = [];
+$teamMap = poTeamMap($db, $teamErrors);
+$validTeam = is_string($team) && ($team === 'all' || $team === 'unassigned' || isset($teamMap['teams'][$team]));
 
 /* ======================================================= JSON data endpoint */
 if (isset($_GET['data'])) {
 	header('Content-Type: application/json; charset=utf-8');
-	// v3: v1 stored raw JSON, which the 64 KB TEXT column cut off; v2 still counted grouped DCs as pending.
-	$cacheKey = 'salesExec-v3-' . md5(json_encode([$P['start'], $P['end'], $S ? $S['code'] : 'all', date('Y-m-d')]));
+	if (!$validTeam || (!$S && !in_array($person, ['', 'all'], true)) || ($range === 'custom' && !salesReportValidCustom($from, $to))) {
+		http_response_code(400);
+		echo json_encode(['error' => 'Choose a valid team, salesperson and date range.']);
+		exit;
+	}
+	$cacheKey = 'salesExec-v4-' . md5(serialize([$P, $person, $team, $teamMap, salesReportToday()]));
 	if (!isset($_GET['nocache'])) {
 		$hit = @mysqli_query($db, "SELECT value FROM `" . sxCacheTable($db) . "` WHERE unique_key = '" . sxEsc($db, $cacheKey) . "'
 			AND refreshed_at > DATE_SUB(NOW(), INTERVAL " . SX_CACHE_MINUTES . " MINUTE) LIMIT 1");
 		$cached = ($hit && ($row = mysqli_fetch_assoc($hit))) ? sxCacheUnpack($row['value']) : null;
 		if ($cached !== null) { echo $cached; exit; }
 	}
-	$payload = sxCompute($db, $P, $S);
+	$scope = salesReportTeamScope($db, $teamMap, $team, $teamErrors);
+	$payload = sxCompute($db, $P, $S, $scope);
+	$activity = sdCompute($db, $P['start'], $P['end'], true);
+	$payload['salesTrends'] = salesReportTrends($db, $P['start'], $P['end'], $activity, $teamMap, $team, $S);
+	$payload['errors'] = array_merge($payload['errors'], $teamErrors, $activity['errors'], $payload['salesTrends']['errors']);
 	$payload['generatedAt'] = date('Y-m-d H:i:s');
 	$json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE);
 	if ($json === false) {
@@ -107,11 +124,12 @@ include_once('../v3/includes/sidebar.php');
 	.sx-total td { font-weight: 700; background: #f7f9fb; }
 	.sx-err { background: #fdf3f2; border: 1px solid #f1c7c2; color: #8f2a1d; border-radius: 7px; padding: 10px 13px; margin-bottom: 14px; font-size: 13px; }
 	.sx-note { font-size: 12px; color: #6b7883; margin: 4px 0 0; }
-	.sx-filters .sp-filter-grid { grid-template-columns: minmax(170px, .8fr) minmax(300px, 1.2fr) minmax(200px, .9fr); align-items: end; }
+	.sx-filters .sp-filter-grid { grid-template-columns: minmax(125px, .8fr) minmax(265px, 1.4fr) repeat(2, minmax(130px, 1fr)); align-items: end; }
 	/* sp-filter-select is sized for the multi-selects on the Sales Performance report; these are single selects. */
 	.sx-filters select.form-control { height: 34px; min-height: 0; padding: 6px 10px; }
 	@media (max-width: 1200px) { .sx-kpi-grid.sx-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-	@media (max-width: 991px) { .sx-grid-2 { grid-template-columns: 1fr; } .sx-grid-2 > .sp-card { margin-bottom: 16px; } .sx-filters .sp-filter-grid { grid-template-columns: 1fr; } }
+	@media (max-width: 1130px) { .sx-filters .sp-filter-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
+	@media (max-width: 767px) { .sx-grid-2, .sx-filters .sp-filter-grid { grid-template-columns: 1fr; } .sx-grid-2 > .sp-card { margin-bottom: 16px; } }
 	@media (max-width: 640px) { .sx-kpi-grid, .sx-kpi-grid.sx-six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 
@@ -139,6 +157,15 @@ include_once('../v3/includes/sidebar.php');
 							<div><label for="sx-from">From</label><input type="date" id="sx-from" class="form-control" value="<?php echo $h($P['start']); ?>"></div>
 							<div><label for="sx-to">To</label><input type="date" id="sx-to" class="form-control" value="<?php echo $h($P['end']); ?>"></div>
 						</div>
+					</div>
+					<div class="sp-filter-select">
+						<label for="sx-team-filter">Team</label>
+						<select id="sx-team-filter" class="form-control">
+							<option value="all">All teams</option>
+							<?php foreach ($teamMap['teams'] + ['unassigned' => 'Unassigned'] as $id => $label) { ?>
+								<option value="<?php echo $h($id); ?>" <?php echo (string)$id === $team ? 'selected' : ''; ?>><?php echo $h($label); ?></option>
+							<?php } ?>
+						</select>
 					</div>
 					<div class="sp-filter-select">
 						<label for="sx-sp">Salesperson</label>
@@ -175,6 +202,8 @@ include_once('../v3/includes/sidebar.php');
 
 			<div class="sx-section-title">Receivables and stock <small>today</small></div>
 			<div class="sx-kpi-grid" id="sx-kpi-today"></div>
+
+			<?php include __DIR__ . '/includes/salesReportCharts.php'; ?>
 
 			<div class="sp-card sx-row">
 				<div class="sp-card-heading"><div><h3>Month by month</h3><p>Invoiced, PO received and DC raised in each month of the period, against the monthly target.</p></div></div>
@@ -500,7 +529,7 @@ include_once('../v3/includes/sidebar.php');
 
 	function query(nocache) {
 		var range = el('sx-range').value;
-		var p = 'data=1&range=' + encodeURIComponent(range) + '&sp=' + encodeURIComponent(el('sx-sp').value);
+		var p = 'data=1&range=' + encodeURIComponent(range) + '&sp=' + encodeURIComponent(el('sx-sp').value) + '&team=' + encodeURIComponent(el('sx-team-filter').value);
 		if (range === 'custom') p += '&from=' + encodeURIComponent(el('sx-from').value) + '&to=' + encodeURIComponent(el('sx-to').value);
 		return p + (nocache ? '&nocache=1' : '');
 	}
@@ -512,13 +541,21 @@ include_once('../v3/includes/sidebar.php');
 		var custom = el('sx-range').value === 'custom';
 		el('sx-from').disabled = !custom; el('sx-to').disabled = !custom;
 	}
+	var loadNumber = 0;
 	function load(nocache) {
+		if (el('sx-range').value === 'custom' && (!el('sx-from').value || !el('sx-to').value || el('sx-from').value > el('sx-to').value)) {
+			el('sx-errors').textContent = 'Choose a start date on or before the end date.';
+			return;
+		}
 		el('sx-loading').style.display = '';
+		el('sx-content').style.display = 'none';
 		el('sx-errors').innerHTML = '';
+		var request = ++loadNumber;
 		syncUrl();
 		fetch('salesReportsExecutive.php?' + query(nocache), { credentials: 'same-origin' })
-			.then(function (r) { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); })
+			.then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'The server answered ' + r.status + '.'); return d; }); })
 			.then(function (d) {
+				if (request !== loadNumber) return;
 				if (d.error) throw new Error(d.error);
 				// The case list arrives as rows of values with the field names once; rebuild objects.
 				if (d.caseList && d.caseList.cols) {
@@ -533,8 +570,10 @@ include_once('../v3/includes/sidebar.php');
 				}
 				el('sx-from').value = d.period.start; el('sx-to').value = d.period.end;
 				render(d);
+				window.renderSalesReportCharts(d.salesTrends, ROOT);
 			})
 			.catch(function (err) {
+				if (request !== loadNumber) return;
 				el('sx-loading').style.display = 'none';
 				el('sx-errors').innerHTML = '<div class="sx-err"><strong>The report could not load.</strong> ' + esc(err.message) + '</div>';
 			});

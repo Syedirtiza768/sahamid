@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../includes/salesReportReceivables.php';
 $active = "reports";
 $AllowAnyone = true;
 
@@ -122,17 +123,9 @@ if (isset($_POST['to'])) {
             }
         }
 
-        $sql = "SELECT SUM(
-                    CASE WHEN dt.GSTwithhold = 0 AND dt.WHT = 0
-                        THEN GREATEST(0, dt.ovamount - COALESCE(a.alloc_amt, 0))
-                    WHEN dt.GSTwithhold = 0 AND dt.WHT = 1
-                        THEN GREATEST(0, dt.ovamount - COALESCE(a.alloc_amt, 0) - dt.WHTamt)
-                    WHEN dt.GSTwithhold = 1 AND dt.WHT = 0
-                        THEN GREATEST(0, dt.ovamount - COALESCE(a.alloc_amt, 0) - dt.GSTamt)
-                    WHEN dt.GSTwithhold = 1 AND dt.WHT = 1
-                        THEN GREATEST(0, dt.ovamount - COALESCE(a.alloc_amt, 0) - dt.GSTamt - dt.WHTamt)
-                    END
-                ) AS total_ar
+        $base = salesReportReceivableBase('dt');
+        $eligible = salesReportReceivableEligible('dt');
+        $sql = "SELECT SUM(GREATEST(0, $base - COALESCE(a.alloc_amt, 0))) AS total_ar
                 FROM debtortrans dt
                 INNER JOIN invoice ON invoice.invoiceno = dt.transno
                 LEFT JOIN (
@@ -141,8 +134,7 @@ if (isset($_POST['to'])) {
                      WHERE DATE(datealloc) <= '$dateEsc'
                      GROUP BY transid_allocto
                 ) a ON a.transid_allocto = dt.id
-                WHERE dt.type = 10
-                  AND dt.reversed = 0
+                WHERE $eligible
                   AND DATE(dt.trandate) <= '$dateEsc'";
 
         $res = mysqli_query($conn, $sql);

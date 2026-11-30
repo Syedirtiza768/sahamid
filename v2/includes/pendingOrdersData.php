@@ -43,7 +43,12 @@ function poDateCond($db, $col, $from, $to) {
 }
 
 function poRows($db, $sql, $label, &$errors) {
-	$r = @mysqli_query($db, $sql);
+	try {
+		$r = @mysqli_query($db, $sql);
+	} catch (mysqli_sql_exception $error) {
+		$errors[] = ['figure' => $label, 'error' => $error->getMessage()];
+		return [];
+	}
 	if (!$r) {
 		$errors[] = ['figure' => $label, 'error' => mysqli_error($db)];
 		return [];
@@ -81,6 +86,13 @@ function poTeamFor($map, $salesman) {
 	if (count($l) === 1) return [reset($l), null];
 	if (count($l) > 1) return ['Unassigned', 'leads ' . count($l) . ' teams (' . implode(', ', $l) . ') and is a member of none'];
 	return ['Unassigned', 'is not in any sales team'];
+}
+
+/** Stable key for reporting filters, following the same member-first rule. */
+function poTeamIdFor($map, $salesman) {
+	$salesman = trim((string)$salesman);
+	$matches = $map['memberOf'][$salesman] ?? $map['leadOf'][$salesman] ?? [];
+	return count($matches) === 1 ? (string)key($matches) : 'unassigned';
 }
 
 /**
