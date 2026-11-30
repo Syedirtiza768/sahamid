@@ -102,6 +102,10 @@ include_once('../v3/includes/sidebar.php');
 	.po-card-head span { font-size: 11.5px; color: #c9d6e6; }
 	.po-card-body { padding: 10px 12px; }
 	.po-chart { height: 290px; }
+	.po-ranking-controls { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; color: var(--po-ink-2); font-size: 12px; }
+	.po-ranking-controls [hidden] { display: none; }
+	.po-ranking-list.is-expanded { max-height: 440px; overflow: auto; }
+	.po-ranking-list.is-expanded thead th { position: sticky; top: 0; z-index: 1; }
 	.po-hint { font-size: 11.5px; color: var(--po-muted); margin: 2px 2px 0; }
 
 	.po-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -205,18 +209,36 @@ include_once('../v3/includes/sidebar.php');
 
 			<div class="po-grid po-grid-3">
 				<div class="po-card"><div class="po-card-head"><h3>Pending sales value by team</h3><span>PKR · click a bar to filter</span></div><div class="po-card-body"><div id="c-team" class="po-chart"></div></div></div>
-				<div class="po-card"><div class="po-card-head"><h3>Pending sales value by brand</h3><span>Top 10 · PKR</span></div><div class="po-card-body"><div id="c-brand" class="po-chart"></div></div></div>
+				<div class="po-card">
+					<div class="po-card-head"><h3 id="c-brand-title">Pending sales value by brand</h3><span>PKR</span></div>
+					<div class="po-card-body">
+						<div class="po-ranking-controls"><span id="c-brand-count" aria-live="polite"></span><button type="button" class="po-link-btn" id="c-brand-toggle" aria-controls="c-brand-list" aria-expanded="false" data-label="brands by pending sales value" hidden>Show all</button></div>
+						<div class="po-ranking-list" id="c-brand-list" role="region" aria-labelledby="c-brand-title"><div id="c-brand" class="po-chart"></div></div>
+					</div>
+				</div>
 				<div class="po-card"><div class="po-card-head"><h3>Team contribution</h3><span>Share of pending value</span></div><div class="po-card-body"><div id="c-share" class="po-chart"></div></div></div>
 			</div>
 
 			<div class="po-grid po-grid-2">
-				<div class="po-card"><div class="po-card-head"><h3>Pending quantity by brand</h3><span>Top 10 · units</span></div><div class="po-card-body"><div id="c-qty" class="po-chart"></div></div></div>
+				<div class="po-card">
+					<div class="po-card-head"><h3 id="c-qty-title">Pending quantity by brand</h3><span>Units</span></div>
+					<div class="po-card-body">
+						<div class="po-ranking-controls"><span id="c-qty-count" aria-live="polite"></span><button type="button" class="po-link-btn" id="c-qty-toggle" aria-controls="c-qty-list" aria-expanded="false" data-label="brands by pending quantity" hidden>Show all</button></div>
+						<div class="po-ranking-list" id="c-qty-list" role="region" aria-labelledby="c-qty-title"><div id="c-qty" class="po-chart"></div></div>
+					</div>
+				</div>
 				<div class="po-card"><div class="po-card-head"><h3>Team vs brand · pending sales value</h3><span>PKR · click a cell to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table po-matrix" id="t-matrix"></table></div></div></div>
 			</div>
 
 			<div class="po-grid po-grid-2b">
 				<div class="po-card"><div class="po-card-head"><h3>How long orders have waited</h3><span>Days since customer PO · PKR</span></div><div class="po-card-body"><div id="c-age" class="po-chart"></div></div></div>
-				<div class="po-card"><div class="po-card-head"><h3>Top customers waiting</h3><span>By pending value · click to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table" id="t-customers"></table></div></div></div>
+				<div class="po-card">
+					<div class="po-card-head"><h3 id="t-customers-title">Customers waiting</h3><span>By pending value · click to filter</span></div>
+					<div class="po-card-body">
+						<div class="po-ranking-controls"><span id="t-customers-count" aria-live="polite"></span><button type="button" class="po-link-btn" id="t-customers-toggle" aria-controls="t-customers-list" aria-expanded="false" data-label="customers by pending value" hidden>Show all</button></div>
+						<div class="table-responsive po-ranking-list" id="t-customers-list" role="region" aria-labelledby="t-customers-title"><table class="po-table" id="t-customers"></table></div>
+					</div>
+				</div>
 			</div>
 
 			<div class="po-card" style="margin-bottom:16px"><div class="po-card-head"><h3>By salesperson</h3><span>Click a row to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table" id="t-people"></table></div></div></div>
@@ -225,7 +247,7 @@ include_once('../v3/includes/sidebar.php');
 				<div class="po-card-head"><h3>By sales case</h3><span id="po-cases-count"></span></div>
 				<div class="po-card-body">
 					<div class="po-case-tools">
-						<span>Each case with its pending items. Click a case to open or close it.</span>
+						<span>Open a case to see its pending items and current quantity on hand across all stock locations.</span>
 						<span><label for="cs-sort" style="font-weight:600">Sort</label><select id="cs-sort" class="form-control"><option value="value">Largest pending value</option><option value="age">Waiting longest</option><option value="case">Sales case number</option></select>
 						<button type="button" class="po-link-btn" id="cs-expand" style="margin-left:12px">Open all shown</button></span>
 					</div>
@@ -245,6 +267,7 @@ include_once('../v3/includes/sidebar.php');
 					<ul>
 						<li><strong>Pending line</strong>: an item on an open sales case where the quantity on its order confirmations (OCs) is more than the quantity on its delivery challans (DCs). Same rule as the Pending Orders report.</li>
 						<li><strong>Quantities</strong>: line quantity × option quantity, all OCs (or DCs) on the case, per item. Pending qty = OC qty − DC qty.</li>
+						<li><strong>QOH</strong>: current quantity on hand for each stock code across all locations, independent of the selected order dates. The same stock can appear on multiple cases, so QOH is shown per item.</li>
 						<li><strong>Pending sales value</strong>: pending qty × unit price, where unit price is the average OC unit price less the average OC discount for that case and item. Excludes GST.</li>
 						<li><strong>Age</strong>: days since the customer PO date on the sales case. Cases without a PO date show “No PO date”.</li>
 						<li><strong>Team</strong>: the salesperson’s team in Sales Team Groups. Anyone in no team, or in more than one, is under “Unassigned” (see the data notes).</li>
@@ -397,9 +420,36 @@ include_once('../v3/includes/sidebar.php');
 	function emptyChart(id) { if (charts[id]) { charts[id].destroy(); charts[id] = null; } el(id).innerHTML = '<div class="po-empty">No pending orders match these filters.</div>'; }
 	var AXIS = { lineColor: '#d5dbe1', tickColor: '#d5dbe1', labels: { style: { color: '#52606d', fontSize: '11.5px' } } };
 	var VAXIS = { title: { text: null }, gridLineColor: '#eef1f4', labels: { style: { color: '#7b8794', fontSize: '11px' }, formatter: function () { return short(this.value); } } };
+	var RANK_LIMIT = 10;
+	var showAllRankings = { 'c-brand': false, 'c-qty': false, 't-customers': false };
+	function ranked(id, entries) {
+		var expandable = entries.length > RANK_LIMIT;
+		var expanded = expandable && showAllRankings[id];
+		var shown = expanded ? entries : entries.slice(0, RANK_LIMIT);
+		var toggle = el(id + '-toggle');
+		var list = el(id + '-list');
+		var action = expanded ? 'Show top ' + RANK_LIMIT : 'Show all';
+		toggle.hidden = !expandable;
+		toggle.textContent = action;
+		toggle.setAttribute('aria-label', action + ' ' + toggle.dataset.label);
+		toggle.setAttribute('aria-expanded', String(expanded));
+		el(id + '-count').textContent = entries.length ? 'Showing ' + num(shown.length) + ' of ' + num(entries.length) : '';
+		list.classList.toggle('is-expanded', expanded);
+		if (expanded) list.tabIndex = 0; else list.removeAttribute('tabindex');
+		if (id !== 't-customers') {
+			// Keep each brand label readable in the scrollable all-brands view.
+			el(id).style.height = expanded ? (75 + shown.length * 27) + 'px' : '';
+		}
+		return shown;
+	}
 
 	function renderCharts(rows) {
-		if (!rows.length) { ['c-team', 'c-brand', 'c-share', 'c-qty', 'c-age'].forEach(emptyChart); return; }
+		if (!rows.length) {
+			ranked('c-brand', []);
+			ranked('c-qty', []);
+			['c-team', 'c-brand', 'c-share', 'c-qty', 'c-age'].forEach(emptyChart);
+			return;
+		}
 		// A chart of the dimension being filtered keeps its other bars, dimmed, so the
 		// selection can still be compared and switched with one click.
 		var except = function (k) { return F[k] == null ? rows : ALL.filter(function (r) { return matches(r, k); }); };
@@ -418,7 +468,8 @@ include_once('../v3/includes/sidebar.php');
 		});
 
 		var brandRows = except('brand');
-		var brands = sumBy(brandRows, 'brand').sort(byValue).slice(0, 10);
+		var brandGroups = sumBy(brandRows, 'brand').sort(byValue);
+		var brands = ranked('c-brand', brandGroups);
 		chart('c-brand', {
 			chart: { type: 'bar' },
 			xAxis: Object.assign({ categories: brands.map(function (b) { return b.key; }) }, AXIS),
@@ -442,9 +493,9 @@ include_once('../v3/includes/sidebar.php');
 			series: [{ name: 'Share', data: teams.map(function (t) { return { name: t.key, y: t.value, color: dim('team', t.key, teamColor(t.key)), sliced: F.team === t.key, g: t }; }) }]
 		});
 
-		var bq = sumBy(brandRows, 'brand').sort(function (a, b) { return b.qty - a.qty || a.key.localeCompare(b.key); }).slice(0, 10);
+		var bq = ranked('c-qty', brandGroups.slice().sort(function (a, b) { return b.qty - a.qty || a.key.localeCompare(b.key); }));
 		chart('c-qty', {
-			chart: { type: 'column' },
+			chart: { type: bq.length > RANK_LIMIT ? 'bar' : 'column' },
 			xAxis: Object.assign({ categories: bq.map(function (b) { return b.key; }) }, AXIS),
 			yAxis: VAXIS, legend: { enabled: false },
 			tooltip: { useHTML: true, formatter: function () { var g = this.point.g; return '<b>' + esc(g.key) + '</b><br>' + qty(g.qty) + ' units<br>' + pkr(g.value) + ' · ' + num(g.lines) + ' lines'; } },
@@ -510,14 +561,14 @@ include_once('../v3/includes/sidebar.php');
 	function renderCustomers(rows) {
 		var t = el('t-customers');
 		var g = sumBy(rows, 'customer').sort(byValue);
+		var shown = ranked('t-customers', g);
 		if (!g.length) { t.innerHTML = '<tbody><tr><td class="po-empty">No pending orders match these filters.</td></tr></tbody>'; return; }
 		var total = g.reduce(function (s, x) { return s + x.value; }, 0);
-		var top = g.slice(0, 10);
 		t.innerHTML = '<thead><tr><th>Customer</th><th class="num">Cases</th><th class="num">Lines</th><th class="num">Pending value</th><th class="num">Share</th><th class="num">Oldest (days)</th></tr></thead><tbody>' +
-			top.map(function (x) {
+			shown.map(function (x) {
 				return '<tr class="po-click" data-k="customer" data-v="' + esc(x.key) + '"><td>' + esc(x.key) + '</td><td class="num">' + num(x.caseCount) + '</td><td class="num">' + num(x.lines) + '</td><td class="num">' + num(x.value) + '</td><td class="num">' + (total ? (x.value / total * 100).toFixed(1) : '0.0') + '%</td><td class="num">' + ageBadge(x.maxAge) + '</td></tr>';
 			}).join('') + '</tbody>' +
-			(g.length > 10 ? '<tfoot><tr><td colspan="3">' + num(g.length - 10) + ' more customers</td><td class="num">' + num(g.slice(10).reduce(function (s, x) { return s + x.value; }, 0)) + '</td><td colspan="2"></td></tr></tfoot>' : '');
+			(g.length > shown.length ? '<tfoot><tr><td colspan="3">' + num(g.length - shown.length) + ' more customers</td><td class="num">' + num(g.slice(shown.length).reduce(function (s, x) { return s + x.value; }, 0)) + '</td><td colspan="2"></td></tr></tfoot>' : '');
 	}
 
 	function renderPeople(rows) {
@@ -560,27 +611,26 @@ include_once('../v3/includes/sidebar.php');
 		var exp = el('cs-expand');
 		exp.style.display = '';
 		exp.textContent = allOpen ? 'Close all' : 'Open all shown';
-		var cols = 9 + (WITH_COST ? 1 : 0);
 		var T = { lines: 0, qty: 0, value: 0, cost: 0, costValue: 0, costLines: 0 };
 		g.forEach(function (x) { T.lines += x.lines; T.qty += x.qty; T.value += x.value; T.cost += x.cost; T.costValue += x.costValue; T.costLines += x.costLines; });
 		var marginCell = function (lines, costLines, costValue, cost) {
 			return WITH_COST ? '<td class="num"' + (costLines < lines ? ' title="Cost known for ' + costLines + ' of ' + lines + ' lines"' : '') + '>' + (costLines ? num(costValue - cost) : '—') + '</td>' : '';
 		};
-		var head = '<thead><tr><th>Sales case</th><th>Customer</th><th>Salesperson</th><th>Team</th><th>PO date</th><th class="num">Age (days)</th><th class="num">Lines</th><th class="num">Pending qty</th><th class="num">Pending value</th>' + (WITH_COST ? '<th class="num">Margin</th>' : '') + '</tr></thead>';
+		var head = '<thead><tr><th>Sales case</th><th>Customer</th><th>Salesperson</th><th>Team</th><th>PO date</th><th class="num">Age (days)</th><th class="num">Lines</th><th class="num">Pending qty</th><th class="num"><abbr title="Current quantity on hand across all locations">QOH</abbr></th><th class="num">Pending value</th>' + (WITH_COST ? '<th class="num">Margin</th>' : '') + '</tr></thead>';
 		var body = shown.map(function (x) {
 			var open = !!CS.open[x.key];
 			var h = '<tr class="po-case' + (open ? ' open' : '') + '" data-case="' + esc(x.key) + '"><td><button type="button" class="po-tog" aria-expanded="' + open + '" aria-label="' + (open ? 'Close' : 'Open') + ' case ' + esc(x.key) + '"><i class="fa fa-caret-' + (open ? 'down' : 'right') + '" aria-hidden="true"></i></button>' + caseLink(x.key) + '</td>' +
 				'<td>' + esc(x.customer) + '</td><td>' + esc(x.salesperson) + '</td><td class="nw"><span class="po-swatch" style="background:' + teamColor(x.team) + '"></span>' + esc(x.team) + '</td>' +
-				'<td class="nw">' + (x.poDate ? dmy(x.poDate) : '—') + '</td><td class="num">' + ageBadge(x.age) + '</td><td class="num">' + num(x.lines) + '</td><td class="num">' + qty(x.qty) + '</td><td class="num"><strong>' + num(x.value) + '</strong></td>' +
+				'<td class="nw">' + (x.poDate ? dmy(x.poDate) : '—') + '</td><td class="num">' + ageBadge(x.age) + '</td><td class="num">' + num(x.lines) + '</td><td class="num">' + qty(x.qty) + '</td><td></td><td class="num"><strong>' + num(x.value) + '</strong></td>' +
 				marginCell(x.lines, x.costLines, x.costValue, x.cost) + '</tr>';
 			if (open) x.items.forEach(function (r) {
 				h += '<tr class="po-sub"><td>' + esc(r.stockid) + '</td><td colspan="4">' + esc([r.brand, r.partNo, r.description].filter(function (v) { return v; }).join(' · ')) + '</td>' +
-					'<td class="num" colspan="2">' + qty(r.qtyPo) + ' ordered, ' + qty(r.qtyDc) + ' delivered · @ ' + num(r.unitPrice) + '</td><td class="num">' + qty(r.qtyPending) + '</td><td class="num">' + num(r.value) + '</td>' +
+					'<td class="num" colspan="2">' + qty(r.qtyPo) + ' ordered, ' + qty(r.qtyDc) + ' delivered · @ ' + num(r.unitPrice) + '</td><td class="num">' + qty(r.qtyPending) + '</td><td class="num">' + qty(r.qtyOnHand) + '</td><td class="num">' + num(r.value) + '</td>' +
 					marginCell(1, r.cost == null ? 0 : 1, r.value, r.cost || 0) + '</tr>';
 			});
 			return h;
 		}).join('');
-		t.innerHTML = head + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="6">Total, ' + num(g.length) + ' case' + (g.length === 1 ? '' : 's') + '</td><td class="num">' + num(T.lines) + '</td><td class="num">' + qty(T.qty) + '</td><td class="num">' + num(T.value) + '</td>' + marginCell(T.lines, T.costLines, T.costValue, T.cost) + '</tr></tfoot>';
+		t.innerHTML = head + '<tbody>' + body + '</tbody><tfoot><tr><td colspan="6">Total, ' + num(g.length) + ' case' + (g.length === 1 ? '' : 's') + '</td><td class="num">' + num(T.lines) + '</td><td class="num">' + qty(T.qty) + '</td><td></td><td class="num">' + num(T.value) + '</td>' + marginCell(T.lines, T.costLines, T.costValue, T.cost) + '</tr></tfoot>';
 		var left = g.length - shown.length;
 		more.innerHTML = left > 0 ? 'Showing ' + num(shown.length) + ' of ' + num(g.length) + ' cases. <button type="button" class="po-link-btn" data-more="25">Show ' + Math.min(25, left) + ' more</button>' + (left > 25 ? ' · <button type="button" class="po-link-btn" data-more="all">Show all</button>' : '') : '';
 	}
@@ -726,6 +776,14 @@ include_once('../v3/includes/sidebar.php');
 	});
 	['t-customers', 't-people'].forEach(function (id) {
 		el(id).addEventListener('click', function (e) { var tr = e.target.closest('tr.po-click'); if (tr) setFilter(tr.getAttribute('data-k'), tr.getAttribute('data-v')); });
+	});
+	Object.keys(showAllRankings).forEach(function (id) {
+		el(id + '-toggle').addEventListener('click', function () {
+			showAllRankings[id] = !showAllRankings[id];
+			var rows = filtered();
+			if (id === 't-customers') renderCustomers(rows); else renderCharts(rows);
+			el(id + '-list').scrollTop = 0;
+		});
 	});
 	el('t-cases').addEventListener('click', function (e) {
 		if (e.target.closest('a')) return; // the case number opens the case itself

@@ -100,7 +100,7 @@ function poTeamIdFor($map, $salesman) {
  * current stock valued from the newest IGP cost lots, else the latest adjusted
  * price x landing factor. Returns stockid => cost (null when unknown).
  */
-function poUnitCosts($db, array $stockIds, &$errors) {
+function poUnitCosts($db, array $stockIds, array $onHand, &$errors) {
 	$costs = [];
 	if (!$stockIds) return $costs;
 	require_once __DIR__ . '/../../itemsReport/report_helpers.php';
@@ -115,10 +115,6 @@ function poUnitCosts($db, array $stockIds, &$errors) {
 			'adjust_unit_price' => (float)($r['adjust_unit_price'] ?? 0),
 			'landing_factor' => (float)($r['landing_factor'] ?? 1),
 		];
-	}
-	$onHand = [];
-	foreach (poRows($db, "SELECT stockid, SUM(quantity) q FROM locstock WHERE stockid IN ($in) GROUP BY stockid", 'Stock on hand', $errors) as $r) {
-		$onHand[poKey($r['stockid'])] = (float)$r['q'];
 	}
 	try {
 		$fallback = [];
@@ -244,15 +240,23 @@ function poCompute($db, $withCost, $from = '', $to = '') {
 
 		$teamMap = poTeamMap($db, $errors);
 		$teamNotes = [];
-		$costs = $withCost ? poUnitCosts($db, array_keys($items), $errors) : [];
+		// Current stock across locations, shared by the case item display and landed costing.
+		$onHand = [];
+		$errorCount = count($errors);
+		foreach (poRows($db, "SELECT stockid, SUM(quantity) q FROM locstock WHERE stockid IN ($itemIn) GROUP BY stockid", 'Stock on hand', $errors) as $r) {
+			$onHand[poKey($r['stockid'])] = (float)$r['q'];
+		}
+		$stockAvailable = count($errors) === $errorCount;
+		$costs = $withCost ? poUnitCosts($db, array_keys($items), $onHand, $errors) : [];
 		$today = new DateTime(date('Y-m-d'));
 		$missingPrice = 0;
 		$missingPo = 0;
 
 		foreach ($pending as $r) {
-			$pk = poKey($r['salescaseref']) . '|' . poKey($r['stkcode']);
+			$stockKey = poKey($r['stkcode']);
+			$pk = poKey($r['salescaseref']) . '|' . $stockKey;
 			$c = $caseInfo[poKey($r['salescaseref'])] ?? ['salesman' => '', 'debtorno' => '', 'podate' => null, 'customer' => ''];
-			$it = $itemInfo[poKey($r['stkcode'])] ?? ['mnfpno' => '', 'description' => '', 'brand' => null];
+			$it = $itemInfo[$stockKey] ?? ['mnfpno' => '', 'description' => '', 'brand' => null];
 			$sm = trim((string)$c['salesman']);
 			list($team, $teamNote) = poTeamFor($teamMap, $sm);
 			if ($teamNote !== null && $sm !== '') $teamNotes[$sm] = $sm . ' ' . $teamNote;
@@ -280,10 +284,10 @@ function poCompute($db, $withCost, $from = '', $to = '') {
 				(string)$c['customer'], $loc, $sm === '' ? '(none)' : $sm, $team,
 				$quoted[$pk] ?? 0.0,
 				(float)$r['qty_po'], (float)$r['qty_dc'], (float)$r['pending'],
-				$unit, $value,
+				$unit, $value, $stockAvailable ? ($onHand[$stockKey] ?? 0.0) : null,
 			];
 			if ($withCost) {
-				$uc = $costs[poKey($r['stkcode'])] ?? null;
+				$uc = $costs[$stockKey] ?? null;
 				$row[] = $uc;
 				$row[] = $uc === null ? null : round($r['pending'] * $uc, 2);
 			}
@@ -298,7 +302,7 @@ function poCompute($db, $withCost, $from = '', $to = '') {
 	}
 
 	$cols = ['case', 'poDate', 'age', 'brand', 'stockid', 'partNo', 'description', 'customer', 'location',
-		'salesperson', 'team', 'qtyQuoted', 'qtyPo', 'qtyDc', 'qtyPending', 'unitPrice', 'value'];
+		'salesperson', 'team', 'qtyQuoted', 'qtyPo', 'qtyDc', 'qtyPending', 'unitPrice', 'value', 'qtyOnHand'];
 	if ($withCost) { $cols[] = 'unitCost'; $cols[] = 'cost'; }
 
 	return ['cols' => $cols, 'rows' => $rowsOut, 'notes' => $notes, 'errors' => $errors, 'withCost' => (bool)$withCost];
