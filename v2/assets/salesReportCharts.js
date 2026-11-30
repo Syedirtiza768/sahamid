@@ -1,10 +1,11 @@
 (function () {
     'use strict';
 
+    var enquiryMetrics = { new: 'New enquiries still unanswered', open: 'Unanswered enquiry backlog' };
     var metrics = [
         ['enq', 'Enquiries received', 'Count of enquiries received in each period.'],
-        ['new', 'New enquiries still unanswered', 'Received during the period and still unanswered at its close. Recorded events only.'],
-        ['open', 'Unanswered enquiry backlog', 'Open and unanswered at each cutoff, including earlier enquiries. Recorded events only.'],
+        ['new', enquiryMetrics.new, 'Received during the period and still unanswered at its close. Recorded events only.'],
+        ['open', enquiryMetrics.open, 'Open and unanswered at each cutoff, including earlier enquiries. Recorded events only.'],
         ['quote', 'Quotation value', 'Latest quotation per case, using the Customerwise Sales Director calculation.'],
         ['po', 'PO value received', 'Order confirmation value for cases with a customer PO received in the period.'],
         ['dc', 'Delivery challan value', 'Delivery challans dated in the period, after approved exclusions.'],
@@ -22,7 +23,7 @@
     };
     var plotInstances = [];
     var active;
-    var detailCutoff;
+    var detail = { metric: 'open', cutoff: null, team: 'all' };
 
     function dateLabel(bucket) {
         return bucket.from + ' to ' + bucket.to + (bucket.partial ? ' (partial)' : '');
@@ -32,52 +33,91 @@
         return (bucket.values[metric] || {})[team] || 0;
     }
 
+    function tableValue(metric, bucket, team, label, value, format) {
+        var text = format(value);
+        if (!enquiryMetrics[metric] || value <= 0) return text;
+        var description = 'View ' + text + ' cases for ' + enquiryMetrics[metric] + ', ' + label + ', ' + dateLabel(bucket);
+        return '<button type="button" class="sr-drill-count" aria-controls="sr-enquiries" aria-label="' + escape(description) +
+            '" data-cutoff="' + escape(bucket.to) + '" data-team="' + escape(team) + '">' + text + '</button>';
+    }
+
     function renderTable(metric, teams, buckets, format) {
         return '<div class="table-responsive"><table class="table table-striped sr-table"><thead><tr><th scope="col">Period</th>' +
             teams.map(function (team) { return '<th scope="col" class="sr-number">' + escape(team[1]) + '</th>'; }).join('') +
             '<th scope="col" class="sr-number">Total</th></tr></thead><tbody>' + buckets.map(function (bucket) {
                 var values = teams.map(function (team) { return readValue(bucket, metric, team[0]); });
                 return '<tr><th scope="row">' + escape(bucket.label) + '<br><small class="sr-cutoff">' + escape(dateLabel(bucket)) + '</small></th>' +
-                    values.map(function (value) { return '<td class="sr-number">' + format(value) + '</td>'; }).join('') +
-                    '<td class="sr-number"><strong>' + format(values.reduce(function (sum, value) { return sum + value; }, 0)) + '</strong></td></tr>';
+                    values.map(function (value, index) {
+                        return '<td class="sr-number">' + tableValue(metric, bucket, teams[index][0], teams[index][1], value, format) + '</td>';
+                    }).join('') + '<td class="sr-number"><strong>' + tableValue(metric, bucket, 'all', 'all visible teams',
+                        values.reduce(function (sum, value) { return sum + value; }, 0), format) + '</strong></td></tr>';
             }).join('') + '</tbody></table></div>';
+    }
+
+    function openEnquiries(metric, cutoff, team, buckets, teams) {
+        detail = { metric: metric, cutoff: cutoff, team: String(team) };
+        renderEnquiries(buckets, teams);
+        document.getElementById('sr-enquiries').scrollIntoView({ block: 'start' });
+        document.getElementById('sr-enquiry-title').focus({ preventScroll: true });
     }
 
     function renderEnquiries(buckets, teams) {
         var host = document.getElementById('sr-enquiries');
-        var html = '<h3>Cases unanswered at cutoff</h3><p>Historical response capture is incomplete. Uses recorded enquiry and response events. The ERP records quotation saves as a response.</p>';
-        if (active.data.unavailable.indexOf('open') >= 0 || !buckets.length) {
-            host.innerHTML = html + '<p class="sr-message">Enquiry detail is unavailable for this report.</p>';
+        var available = Object.entries(enquiryMetrics).filter(function (entry) { return active.data.unavailable.indexOf(entry[0]) < 0; });
+        if (!available.length || !buckets.length) {
+            host.innerHTML = '<h3 id="sr-enquiry-title">Unanswered enquiry cases</h3><p class="sr-message">Enquiry detail is unavailable for this report.</p>';
             return;
         }
-        if (!buckets.some(function (bucket) { return bucket.to === detailCutoff; })) detailCutoff = buckets[buckets.length - 1].to;
-        var selected = Object.fromEntries(teams);
+        if (!available.some(function (entry) { return entry[0] === detail.metric; })) detail.metric = available[0][0];
+        var bucket = buckets.find(function (item) { return item.to === detail.cutoff; }) || buckets[buckets.length - 1];
+        detail.cutoff = bucket.to;
+        var visibleTeams = new Map(teams);
+        if (detail.team !== 'all' && !visibleTeams.has(detail.team)) detail.team = 'all';
         var rows = active.data.unanswered.filter(function (row) {
-            return selected[row[5]] && row[2] <= detailCutoff && (row[3] === null || row[3] > detailCutoff);
+            var team = String(row[5]);
+            if (!visibleTeams.has(team) || (detail.team !== 'all' && team !== detail.team)) return false;
+            if (row[2] > detail.cutoff || (row[3] !== null && row[3] <= detail.cutoff)) return false;
+            return detail.metric === 'open' || (row[2] >= bucket.from && row[7] === 'received');
         }).sort(function (a, b) { return a[2].localeCompare(b[2]) || a[0].localeCompare(b[0]); });
-        html += '<label for="sr-cutoff">As of</label><select id="sr-cutoff" class="form-control">' + buckets.map(function (bucket) {
-            return '<option value="' + escape(bucket.to) + '"' + (bucket.to === detailCutoff ? ' selected' : '') + '>' + escape(bucket.to) + '</option>';
-        }).join('') + '</select>';
+        var heading = enquiryMetrics[detail.metric] + ' · ' + whole.format(rows.length) + (rows.length === 1 ? ' case' : ' cases');
+        var html = '<h3 id="sr-enquiry-title" tabindex="-1">' + escape(heading) + '</h3>' +
+            '<p>' + escape(detail.team === 'all' ? 'All visible teams' : visibleTeams.get(detail.team)) + ' · ' + escape(dateLabel(bucket)) + '</p>' +
+            '<p>Historical response capture is incomplete. The ERP records quotation saves as a response.</p>';
+        var filters = [
+            ['metric', 'Enquiry measure', available],
+            ['team', 'Team', [['all', 'All visible teams']].concat(teams)],
+            ['cutoff', 'As of', buckets.map(function (item) { return [item.to, item.to]; })]
+        ];
+        html += '<div class="sr-drill-controls">' + filters.map(function (filter) {
+            var field = filter[0];
+            return '<div><label for="sr-' + field + '">' + escape(filter[1]) + '</label><select id="sr-' + field + '" class="form-control">' +
+                filter[2].map(function (option) {
+                    return '<option value="' + escape(option[0]) + '"' + (option[0] === detail[field] ? ' selected' : '') + '>' + escape(option[1]) + '</option>';
+                }).join('') + '</select></div>';
+        }).join('') + '</div>';
         if (rows.length) {
             html += '<div class="table-responsive"><table class="table table-striped sr-table"><thead><tr>' +
                 ['Sales case', 'Customer', 'Opened', 'Age (days)', 'Salesperson', 'Team'].map(function (name) {
                     return '<th scope="col">' + name + '</th>';
                 }).join('') + '</tr></thead><tbody>' + rows.map(function (row) {
                     var url = active.root + 'salescase/salescaseview.php?salescaseref=' + encodeURIComponent(row[0]);
-                    var age = Math.round((Date.parse(detailCutoff) - Date.parse(row[2])) / 86400000);
+                    var age = Math.round((Date.parse(detail.cutoff) - Date.parse(row[2])) / 86400000);
                     return '<tr><th scope="row"><a href="' + escape(url) + '">' + escape(row[0]) + '</a>' +
                         (row[7] === 'reopen' ? ' <small>(reopened)</small>' : '') + '</th><td>' + escape(row[1]) + '</td><td>' + escape(row[2]) +
-                        '</td><td>' + whole.format(age) + '</td><td>' + escape(row[4] || '—') + '</td><td>' + escape(selected[row[5]]) + '</td></tr>';
+                        '</td><td>' + whole.format(age) + '</td><td>' + escape(row[4] || '—') + '</td><td>' + escape(visibleTeams.get(String(row[5]))) + '</td></tr>';
                 }).join('') + '</tbody></table></div>';
         } else {
-            html += '<p class="sr-message">No recorded enquiries were unanswered at this cutoff.</p>';
+            html += '<p class="sr-message">No recorded enquiries match this selection.</p>';
         }
         host.innerHTML = html;
-        document.getElementById('sr-cutoff').onchange = function () {
-            detailCutoff = this.value;
-            renderEnquiries(buckets, teams);
-            document.getElementById('sr-cutoff').focus();
-        };
+        filters.forEach(function (filter) {
+            var field = filter[0];
+            document.getElementById('sr-' + field).onchange = function () {
+                detail[field] = this.value;
+                renderEnquiries(buckets, teams);
+                document.getElementById('sr-' + field).focus({ preventScroll: true });
+            };
+        });
     }
 
     function render() {
@@ -116,6 +156,7 @@
         grid.replaceChildren();
         metrics.forEach(function (entry) {
             var metric = entry[0];
+            var enquiryDrill = !!enquiryMetrics[metric];
             var financial = ['quote', 'po', 'dc', 'invoice', 'ar'].indexOf(metric) >= 0;
             var toText = (financial ? money : whole).format;
             var card = document.createElement('section');
@@ -125,6 +166,13 @@
             if (active.data.unavailable.indexOf(metric) >= 0 || !buckets.length) {
                 card.insertAdjacentHTML('beforeend', '<p class="sr-message">Data unavailable for this report.</p>');
                 return;
+            }
+            if (enquiryDrill) {
+                card.insertAdjacentHTML('beforeend', '<p class="sr-drill-hint">Select a bar or a count in the table to see the cases.</p>');
+                card.addEventListener('click', function (event) {
+                    var button = event.target.closest('.sr-drill-count');
+                    if (button) openEnquiries(metric, button.dataset.cutoff, button.dataset.team, buckets, teams);
+                });
             }
             if (metric === 'ar' || metric === 'invoice') {
                 var final = buckets[buckets.length - 1];
@@ -150,7 +198,11 @@
                     title: { text: null }, credits: { enabled: false },
                     xAxis: { categories: buckets.map(function (bucket) { return bucket.label + (bucket.partial ? '*' : ''); }) },
                     yAxis: { title: { text: financial ? 'PKR' : 'Count' }, allowDecimals: financial },
-                    plotOptions: { column: { stacking: 'normal' } },
+                    plotOptions: { column: enquiryDrill ? {
+                        stacking: 'normal', cursor: 'pointer', point: { events: { click: function () {
+                            if (this.y > 0) openEnquiries(metric, buckets[this.x].to, this.series.options.id, buckets, teams);
+                        } } }
+                    } : { stacking: 'normal' } },
                     tooltip: { shared: true, formatter: function () {
                         var points = this.points || [this];
                         var index = points[0].point.x;
@@ -162,13 +214,13 @@
                         }, 0)) + '</b>';
                     } },
                     series: teams.map(function (team) {
-                        return { name: escape(team[1]), color: team[2], data: buckets.map(function (bucket) { return readValue(bucket, metric, team[0]); }) };
+                        return { id: team[0], name: escape(team[1]), color: team[2], data: buckets.map(function (bucket) { return readValue(bucket, metric, team[0]); }) };
                     })
                 }));
             }
             var table = renderTable(metric, teams, buckets, toText);
             card.insertAdjacentHTML('beforeend', '<details' + (!window.Highcharts || metric === 'ar' ? ' open' : '') +
-                '><summary>View ' + (grain === 'month' ? 'monthly' : 'weekly') + ' values</summary>' + table + '</details>');
+                '><summary>View ' + (grain === 'month' ? 'monthly' : 'weekly') + (enquiryDrill ? ' counts and cases' : ' values') + '</summary>' + table + '</details>');
         });
         renderEnquiries(buckets, teams);
     }

@@ -1,6 +1,6 @@
 <?php if (empty($salesReportChartsAssets)) { $salesReportChartsAssets = true; ?>
-<link rel="stylesheet" href="<?php echo $NewRootPath; ?>v2/assets/salesReportCharts.css">
-<script src="<?php echo $NewRootPath; ?>v2/assets/salesReportCharts.js"></script>
+<link rel="stylesheet" href="<?php echo $NewRootPath; ?>v2/assets/salesReportCharts.css?v=<?php echo filemtime(__DIR__ . '/../assets/salesReportCharts.css'); ?>">
+<script src="<?php echo $NewRootPath; ?>v2/assets/salesReportCharts.js?v=<?php echo filemtime(__DIR__ . '/../assets/salesReportCharts.js'); ?>"></script>
 <?php } ?>
 <section class="sr-charts" id="sales-report-charts" aria-labelledby="sr-charts-title">
 	<header class="sr-header">
@@ -10,5 +10,5 @@
 		</div>
 	</header>
 	<div class="sr-grid" id="sr-grid"></div>
-	<section class="sr-card sr-drill" id="sr-enquiries"></section>
+	<section class="sr-card sr-drill" id="sr-enquiries" aria-labelledby="sr-enquiry-title"></section>
 </section>
