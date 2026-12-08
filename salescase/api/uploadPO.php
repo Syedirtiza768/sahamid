@@ -43,8 +43,9 @@
 			$message = ($result)?_('File url')  . '<a href="' . $filename .'">' .  $filename . '</a>' : _('Something is wrong with uploading a file');
 			$podate = date('Y-m-d H:i:s');
 			
+			// The first PO file sets the PO received date; later files keep it (it can be corrected on the case page).
 			$sqlC = "UPDATE salescase SET podate='" .$podate. "'
-					WHERE salescaseref='".$salescaseref."'";
+					WHERE salescaseref='".$salescaseref."' AND (podate IS NULL OR podate < '1900-01-02')";
 			
 			$sqlpomaxcount = 'select count(*) as countmax from salescasepo where salescaseref = "'.$salescaseref.'"';
 			$resultmaxcount = mysqli_query($db, $sqlpomaxcount);

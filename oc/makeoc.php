@@ -478,10 +478,10 @@
 										<input class="order-detailss quotedate" alt="d/m/Y" type="text" size="15" maxlength="14" name="quotedate" value="">
 									</div>
 									<div class="col-md-3">
-										Confirmed Order Date:
+										OC date (order confirmation):
 									</div>
 									<div class="col-md-9">
-										<input class="order-detailss confirmeddate" alt="d/m/Y" type="text" size="15" maxlength="14" name="confirmeddate" value="">
+										<input class="order-detailss confirmeddate" type="date" name="confirmeddate" value="" max="<?php echo date('Y-m-d'); ?>" title="The date this OC counts in sales reports. Set an earlier date if the customer confirmed before the OC was entered; you will be asked for a reason.">
 									</div>
 									<div class="col-md-3">
 										Delivery Address 1 (Street):

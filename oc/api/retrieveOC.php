@@ -110,6 +110,10 @@
 
 	$details = mysqli_fetch_assoc($result);
 
+	// The OC date field shows the date this OC counts in sales reports (see includes/salesDocumentDates.php).
+	require_once __DIR__ . '/../../includes/salesDocumentDates.php';
+	$details['confirmeddate'] = sddOcDate($db, $orderno);
+
 	//Items
 	$SQL = "SELECT  ocdetails.internalitemno,
 					ocdetails.ocdetailsindex,

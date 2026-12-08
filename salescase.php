@@ -1184,14 +1184,15 @@ if (isset($_FILES[$fname]) AND $_FILES[$fname]['name'] !='') {
 	if ($UploadTheFile=='Yes'){
 		$result  =  move_uploaded_file($_FILES[$fname]['tmp_name'], $filename);
 		$message = ($result)?_('File url')  . '<a href="' . $filename .'">' .  $filename . '</a>' : _('Something is wrong with uploading a file');
-		$podate = date('Y-m-d h:i:s');
-		
+		$podate = date('Y-m-d H:i:s');
+
+	// The first PO file sets the PO received date; later files keep it (it can be corrected on the case page).
 	$sqlC = "UPDATE salescase
-						SET 
-						
+						SET
+
 							podate='" .$podate. "'
-							
-					WHERE salescaseref='".$salescaseref."'";
+
+					WHERE salescaseref='".$salescaseref."' AND (podate IS NULL OR podate < '1900-01-02')";
 	
 $sqlpomaxcount = 'select count(*) as countmax from salescasepo where salescaseref = "'.$salescaseref.'"';
 	$resultmaxcount = DB_query($sqlpomaxcount,$db);

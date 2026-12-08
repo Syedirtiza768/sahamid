@@ -2,8 +2,8 @@
 /**
  * Sales Performance Dashboard
  * -------------------------------------------------------------------------
- * Management view of enquiries, quotations, POs received, delivery challans and
- * follow-ups, week by week, team by team and weekday by weekday, with the weekly
+ * Management view of enquiries, quotations, POs received, delivery challans, posted
+ * invoices and follow-ups, week by week, team by team and weekday by weekday, with the weekly
  * statistics (mean, median, standard deviation, z-score), calendar months and data
  * checks laid out like the weekly commercial performance infographic.
  *
@@ -61,11 +61,12 @@ if (isset($_GET['data']) || $isDrilldown) {
 	$teamMap = poTeamMap($db, $teamErrors);
 	if ($isDrilldown) {
 		require_once __DIR__ . '/includes/salesReportDrilldown.php';
-		salesReportSendDrilldown($db, $_GET, $P['from'], $P['to'], $teamMap, 'all', null, $teamErrors);
+		salesReportSendDrilldown($db, $_GET, $P['from'], $P['to'], $teamMap, 'all', null, $teamErrors, true);
 		exit;
 	}
-	$payload = sdCompute($db, $P['from'], $P['to']);
-	$payload['salesTrends'] = salesReportTrends($db, $P['from'], $P['to'], $payload, $teamMap, 'all', null, true);
+	// Dashboard rules: POs received by OC date, posted invoices, unanswered = still unanswered today.
+	$payload = sdCompute($db, $P['from'], $P['to'], false, null, true);
+	$payload['salesTrends'] = salesReportTrends($db, $P['from'], $P['to'], $payload, $teamMap, 'all', null, true, true);
 	$payload['errors'] = array_merge($payload['errors'], $teamErrors, $payload['salesTrends']['errors']);
 	$payload['period'] = $P;
 	$payload['generatedAt'] = date('Y-m-d H:i:s');
@@ -85,7 +86,7 @@ include_once('../v3/includes/sidebar.php');
 <link rel="stylesheet" href="<?php echo $NewRootPath; ?>v3/assets/salesPerformanceReport.css">
 <style>
 	#sd-app { --sd-navy: #12253f; --sd-navy-2: #1d3a5f; --sd-ink: #1b2a3a; --sd-ink-2: #4f5f70; --sd-muted: #7a8896; --sd-line: #e3e8ee; --sd-bg: #f3f6f9;
-		--sd-q: #1976d2; --sd-po: #13a073; --sd-dc: #e9a82a; --sd-focus: #7b5cc9; --sd-enq: #22a6c8; --sd-fu: #d0587e; --sd-warn: #b8382b; }
+		--sd-q: #1976d2; --sd-po: #13a073; --sd-dc: #e9a82a; --sd-focus: #7b5cc9; --sd-enq: #22a6c8; --sd-fu: #d0587e; --sd-inv: #5c6bc0; --sd-warn: #b8382b; }
 	#sd-app .content { padding-top: 0; }
 	.sd-hero { background: var(--sd-navy); color: #fff; border-radius: 0 0 10px 10px; padding: 16px 20px; margin: 0 -15px 14px; display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; }
 	.sd-hero-title { flex: 1 1 320px; min-width: 0; }
@@ -113,6 +114,8 @@ include_once('../v3/includes/sidebar.php');
 	.sd-tab .sd-badge { background: #fbe4e2; color: var(--sd-warn); border-radius: 9px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
 
 	.sd-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+	.sd-kpis.sd-kpis-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+	.sd-kpis.sd-kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 	.sd-kpi { background: #fff; border: 1px solid var(--sd-line); border-radius: 12px; padding: 14px 16px 0; box-shadow: 0 2px 8px rgba(20,40,60,.04); min-width: 0; display: flex; flex-direction: column; }
 	.sd-kpi-label { font-size: 11.5px; font-weight: 700; color: var(--sd-ink-2); text-transform: uppercase; letter-spacing: .4px; }
 	.sd-kpi-value { font-size: 27px; font-weight: 700; color: var(--sd-ink); line-height: 1.2; margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -170,11 +173,11 @@ include_once('../v3/includes/sidebar.php');
 
 	@media (max-width: 1280px) { .sd-filters { grid-template-columns: 150px 120px 1fr 1fr; } .sd-filters > :last-child { grid-column: 1 / -1; } }
 	@media (max-width: 991px) {
-		.sd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.sd-kpis, .sd-kpis.sd-kpis-4, .sd-kpis.sd-kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.sd-grid-3, .sd-grid-2 { grid-template-columns: 1fr; }
 		.sd-filters { grid-template-columns: 1fr 1fr; } .sd-filters > div:nth-child(n+3) { grid-column: 1 / -1; }
 	}
-	@media (max-width: 520px) { .sd-kpis { grid-template-columns: 1fr; } .sd-kpi-value { font-size: 23px; } .sd-hero h1 { font-size: 22px; } }
+	@media (max-width: 520px) { .sd-kpis, .sd-kpis.sd-kpis-4, .sd-kpis.sd-kpis-5 { grid-template-columns: 1fr; } .sd-kpi-value { font-size: 23px; } .sd-hero h1 { font-size: 22px; } }
 	@media print {
 		.main-sidebar, .main-header, .main-footer, .sd-hero-actions, .sd-filter-card, .sd-tabs { display: none !important; }
 		.content-wrapper { margin-left: 0 !important; }
@@ -223,7 +226,7 @@ include_once('../v3/includes/sidebar.php');
 		</div>
 
 		<div id="sd-errors"></div>
-		<div id="sd-loading" class="sd-loading"><i class="fa fa-circle-o-notch fa-spin"></i> Reading enquiries, quotations, POs, DCs and follow-ups from the ERP…</div>
+		<div id="sd-loading" class="sd-loading"><i class="fa fa-circle-o-notch fa-spin"></i> Reading enquiries, quotations, POs, DCs, invoices and follow-ups from the ERP…</div>
 
 		<div id="sd-content" style="display:none">
 			<div id="sd-notes"></div>
@@ -241,12 +244,13 @@ include_once('../v3/includes/sidebar.php');
 
 			<!-- Overview -->
 			<div class="sd-view" data-view="overview">
-				<div class="sd-kpis" id="ov-kpis"></div>
+				<div class="sd-kpis sd-kpis-5" id="ov-kpis"></div>
 				<?php include __DIR__ . '/includes/salesReportCharts.php'; ?>
-				<div class="sd-grid sd-grid-3">
+				<div class="sd-grid sd-grid-2">
 					<div class="sd-card"><h3>Quotation activity value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-q" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-q" style="color:var(--sd-q)"></div></div>
 					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-po" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-po" style="color:var(--sd-po)"></div></div>
 					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-dc" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-dc" style="color:var(--sd-dc)"></div></div>
+					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">Posted invoices, PKR millions by week</div><div id="ov-c-inv" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-inv" style="color:var(--sd-inv)"></div></div>
 				</div>
 				<div class="sd-note" id="ov-note"></div>
 			</div>
@@ -255,20 +259,22 @@ include_once('../v3/includes/sidebar.php');
 			<div class="sd-view" data-view="weekly">
 				<div class="sd-section-title">Weekly management scorecard</div>
 				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="wk-table"></table></div></div>
-				<div class="sd-kpis" id="wk-changes" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+				<div class="sd-kpis sd-kpis-4" id="wk-changes"></div>
 				<div class="sd-note" id="wk-note"></div>
-				<div class="sd-section-title">Quotation, PO and DC value trends</div>
-				<div class="sd-grid sd-grid-3">
+				<div class="sd-section-title">Quotation, PO, DC and invoice value trends</div>
+				<div class="sd-grid sd-grid-2">
 					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-q" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-q"></div></div>
 					<div class="sd-card"><h3>Purchase-order value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-po" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-po"></div></div>
 					<div class="sd-card"><h3>Delivery-challan value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-dc" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-dc"></div></div>
+					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">Posted invoices, PKR millions</div><div id="wk-c-inv" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-inv"></div></div>
 				</div>
 				<div class="sd-note" id="wk-trend-note"></div>
 				<div class="sd-section-title">Running commercial value</div>
-				<div class="sd-grid sd-grid-3">
+				<div class="sd-grid sd-grid-2">
 					<div class="sd-card"><h3>Cumulative quote value</h3><div class="sd-card-foot" id="cu-f-q" style="color:var(--sd-q)"></div><div id="cu-c-q" class="sd-chart"></div></div>
 					<div class="sd-card"><h3>Cumulative PO value</h3><div class="sd-card-foot" id="cu-f-po" style="color:var(--sd-po)"></div><div id="cu-c-po" class="sd-chart"></div></div>
 					<div class="sd-card"><h3>Cumulative DC value</h3><div class="sd-card-foot" id="cu-f-dc" style="color:var(--sd-dc)"></div><div id="cu-c-dc" class="sd-chart"></div></div>
+					<div class="sd-card"><h3>Cumulative invoiced value</h3><div class="sd-card-foot" id="cu-f-inv" style="color:var(--sd-inv)"></div><div id="cu-c-inv" class="sd-chart"></div></div>
 				</div>
 				<div class="sd-note">Cumulative curves show scale, not conversion. A week's POs and DCs mostly come from quotations made in earlier weeks, so same-week ratios are only a rough guide.</div>
 			</div>
@@ -277,23 +283,25 @@ include_once('../v3/includes/sidebar.php');
 			<div class="sd-view" data-view="teams">
 				<div class="sd-section-title" id="tm-title-all">Performance by team</div>
 				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="tm-table"></table></div></div>
-				<div class="sd-grid sd-grid-3">
+				<div class="sd-grid sd-grid-2">
 					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-q" class="sd-chart-sm"></div></div>
 					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-po" class="sd-chart-sm"></div></div>
 					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-dc" class="sd-chart-sm"></div></div>
+					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-inv" class="sd-chart-sm"></div></div>
 				</div>
 				<div class="sd-note" id="tm-note"></div>
 				<div class="sd-section-title" id="tm-title-focus">Focus week by team</div>
 				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="tf-table"></table></div></div>
-				<div class="sd-kpis" id="tf-leaders" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+				<div class="sd-kpis sd-kpis-4" id="tf-leaders"></div>
 				<div class="sd-note" id="tf-note"></div>
 				<div class="sd-section-title">Team weekly trend</div>
 				<div class="sd-pills" id="tt-pills"></div>
-				<div class="sd-kpis" id="tt-kpis"></div>
-				<div class="sd-grid sd-grid-3">
+				<div class="sd-kpis sd-kpis-5" id="tt-kpis"></div>
+				<div class="sd-grid sd-grid-2">
 					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-q" class="sd-chart-sm"></div></div>
 					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-po" class="sd-chart-sm"></div></div>
 					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-dc" class="sd-chart-sm"></div></div>
+					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-inv" class="sd-chart-sm"></div></div>
 				</div>
 				<div class="sd-note" id="tt-note"></div>
 			</div>
@@ -321,10 +329,11 @@ include_once('../v3/includes/sidebar.php');
 			<!-- Monthly -->
 			<div class="sd-view" data-view="monthly">
 				<div class="sd-kpis" id="mo-kpis"></div>
-				<div class="sd-grid sd-grid-3">
+				<div class="sd-grid sd-grid-2">
 					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-q" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-q"></div></div>
 					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-po" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-po"></div></div>
 					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-dc" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-dc"></div></div>
+					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-inv" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-inv"></div></div>
 				</div>
 				<div class="sd-note" id="mo-note"></div>
 				<div class="sd-section-title">Team performance by month</div>
@@ -370,8 +379,10 @@ include_once('../v3/includes/sidebar.php');
 					<thead><tr><th class="sd-left">Figure</th><th class="sd-left">ERP rule</th><th class="sd-left">Same as</th></tr></thead>
 					<tbody>
 						<tr><td class="sd-left">Enquiry</td><td class="sd-left">A recorded “enquiry received” event, else the sales case’s enquiry date (opening date when blank)</td><td class="sd-left">Commercial Performance Report</td></tr>
-						<tr><td class="sd-left">Quotation</td><td class="sd-left">Each saved quotation by its date, first option only. Value without GST by the quotation’s GST setting (the value-basis filter decides what to do when it is not set), less any approved exclusion. A revision is counted separately unless the filter says otherwise.</td><td class="sd-left">Commercial Performance Report</td></tr>
-						<tr><td class="sd-left">PO received</td><td class="sd-left">The date the PO file was attached to the sales case, else the first recorded customer PO. Value = the case’s order confirmation value (first option, without GST).</td><td class="sd-left">Sales Executive Report, My Sales Activity</td></tr>
+						<tr><td class="sd-left">Quotation</td><td class="sd-left">Each saved quotation by its date, first option only. The quotation the ERP makes by itself when a DC is saved on a case with no quotation is not counted. Value without GST by the quotation’s GST setting (the value-basis filter decides what to do when it is not set), less any approved exclusion. A revision is counted separately unless the filter says otherwise.</td><td class="sd-left">Commercial Performance Report</td></tr>
+						<tr><td class="sd-left">PO received</td><td class="sd-left">Each order confirmation (OC), one per customer PO, by its OC date: the day the OC was made, or the date set on it (for example a backdated OC; every change is logged with a reason). Value = the OC’s current value (first option, without GST), so an edited OC stays on its original date. OCs with no priced lines are left out. An OC the ERP made by itself for a direct DC (a DC saved on a case with no quotation) counts only when the case has a PO file. A PO with no OC yet is counted once its OC is made.</td><td class="sd-left">OC documents on the sales case</td></tr>
+						<tr><td class="sd-left">Posted invoice</td><td class="sd-left">Posted, unreversed invoices by invoice date, amount without GST, credited to the sales case’s salesperson</td><td class="sd-left">Sales Executive Report (which credits the customer branch’s salesperson)</td></tr>
+						<tr><td class="sd-left">Unanswered enquiry</td><td class="sd-left">A recorded enquiry with no response up to today. An enquiry answered after the period is not unanswered in it. Enquiries on sales cases that are closed today are shown separately as “Unanswered enquiries on closed cases”.</td><td class="sd-left">Enquiry events in My Sales Activity</td></tr>
 						<tr><td class="sd-left">Delivery challan</td><td class="sd-left">Each DC by its date, first option only, without GST, less any approved exclusion (for example a pass-through order)</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Follow-up</td><td class="sd-left">Follow-ups recorded in My Sales Activity and not voided</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Team</td><td class="sd-left">The salesperson’s team in Sales Team Groups today; people in no team or several are “Unassigned”</td><td class="sd-left">Pending Orders Dashboard</td></tr>
@@ -387,7 +398,7 @@ include_once('../v3/includes/sidebar.php');
 (function () {
 	'use strict';
 	var ROOT = <?php echo json_encode($NewRootPath); ?>;
-	var C = { q: '#1976d2', po: '#13a073', dc: '#e9a82a', focus: '#7b5cc9', enq: '#22a6c8', fu: '#d0587e', grey: '#9aa5b1' };
+	var C = { q: '#1976d2', po: '#13a073', dc: '#e9a82a', focus: '#7b5cc9', enq: '#22a6c8', fu: '#d0587e', inv: '#5c6bc0', grey: '#9aa5b1' };
 	var TEAM_SERIES = ['#1976d2', '#13a073', '#22b2d6', '#e9a82a', '#7b5cc9', '#d0587e', '#eb6834', '#008300'];
 	var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 	var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -414,7 +425,7 @@ include_once('../v3/includes/sidebar.php');
 		return s === s.toUpperCase() && /[A-Z]{3}/.test(s) ? s.toLowerCase().replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : s;
 	}
 	function plural(n, word) { return num(n) + ' ' + word + (n === 1 ? '' : 's'); }
-	var LOWER = { enq: 'enquiry', q: 'quotation', rq: 'revised quotation', po: 'PO', dc: 'DC', fu: 'follow-up' };
+	var LOWER = { enq: 'enquiry', q: 'quotation', rq: 'revised quotation', po: 'PO', dc: 'DC', inv: 'invoice', fu: 'follow-up' };
 	function caseLink(ref) { return ref ? '<a href="' + ROOT + 'salescase/salescaseview.php?salescaseref=' + encodeURIComponent(ref) + '" target="_blank" rel="noopener">' + esc(ref) + '</a>' : ''; }
 	function rgb(hex) { var h = hex.replace('#', ''); return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)]; }
 	function alpha(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -429,6 +440,7 @@ include_once('../v3/includes/sidebar.php');
 		rq: { label: 'Revised quotations', short: 'Revised', color: '#5c9ee3', value: true },
 		po: { label: 'POs received', short: 'POs', color: C.po, value: true },
 		dc: { label: 'Delivery challans', short: 'DCs', color: C.dc, value: true },
+		inv: { label: 'Invoices posted', short: 'Invoices', color: C.inv, value: true },
 		fu: { label: 'Follow-ups', short: 'Follow-ups', color: C.fu, value: false }
 	};
 	function metricOf(r) { return (S.rev && r.metric === 'rq') ? 'q' : r.metric; }
@@ -440,7 +452,7 @@ include_once('../v3/includes/sidebar.php');
 		}
 		return r.value;
 	}
-	function blank() { return { enq: { n: 0, v: 0 }, q: { n: 0, v: 0 }, rq: { n: 0, v: 0 }, po: { n: 0, v: 0 }, dc: { n: 0, v: 0 }, fu: { n: 0, v: 0 } }; }
+	function blank() { return { enq: { n: 0, v: 0 }, q: { n: 0, v: 0 }, rq: { n: 0, v: 0 }, po: { n: 0, v: 0 }, dc: { n: 0, v: 0 }, inv: { n: 0, v: 0 }, fu: { n: 0, v: 0 } }; }
 	function add(b, r) { var m = metricOf(r), v = valueOf(r); b[m].n++; if (v != null) b[m].v += v; }
 	function visible() { return ROWS.filter(function (r) { return !S.off[r.team]; }); }
 	function shownTeams() { return TEAMS.filter(function (t) { return !S.off[t]; }); }
@@ -558,23 +570,26 @@ include_once('../v3/includes/sidebar.php');
 			kpi('Quotation value', pkrM(tot.q.v), num(tot.q.n) + ' ' + qLabel() + (S.rev ? '' : ' · ' + num(tot.rq.n) + ' revisions not included'), C.q, pkrM(tot.q.v, 3)) +
 			kpi('PO value', pkrM(tot.po.v), num(tot.po.n) + ' purchase orders received', C.po, pkrM(tot.po.v, 3)) +
 			kpi('DC value', pkrM(tot.dc.v), num(tot.dc.n) + ' delivery challans' + (excludedTotal('dc') ? ' · approved exclusions applied' : ''), C.dc, pkrM(tot.dc.v, 3)) +
+			kpi('Invoiced value', pkrM(tot.inv.v), num(tot.inv.n) + ' invoices posted', C.inv, pkrM(tot.inv.v, 3)) +
 			kpi(weekName(f) + ' quoted', pkrM(fw.q.v), esc(f.range) + ' · ' + num(fw.q.n) + ' ' + qLabel(), C.focus, pkrM(fw.q.v, 3));
 		lineChart('ov-c-q', series(wm, 'q'), C.q, 'Quotation value');
 		lineChart('ov-c-po', series(wm, 'po'), C.po, 'PO value');
 		lineChart('ov-c-dc', series(wm, 'dc'), C.dc, 'DC value');
+		lineChart('ov-c-inv', series(wm, 'inv'), C.inv, 'Invoiced value');
 		el('ov-f-q').textContent = f.label + ': ' + pkrM(fw.q.v);
 		el('ov-f-po').textContent = f.label + ': ' + pkrM(fw.po.v);
 		el('ov-f-dc').textContent = f.label + ': ' + pkrM(fw.dc.v);
+		el('ov-f-inv').textContent = f.label + ': ' + pkrM(fw.inv.v);
 
 		var tm = byTeam(rows.filter(function (r) { return r.wk === f.start; }));
 		var leads = {};
-		[['q', 'quoted value'], ['po', 'PO value'], ['dc', 'DC value'], ['fu', 'follow-up activity']].forEach(function (x) {
+		[['q', 'quoted value'], ['po', 'PO value'], ['dc', 'DC value'], ['inv', 'invoiced value'], ['fu', 'follow-up activity']].forEach(function (x) {
 			if (x[0] === 'fu' && !fuKnown(f.start)) return;
 			var l = leaderOf(tm, x[0]); if (!l) return;
 			(leads[l.team] = leads[l.team] || []).push(x[1]);
 		});
 		var parts = Object.keys(leads).map(function (t) { return esc(teamShort(t)) + ' leads ' + list(leads[t]); });
-		el('ov-note').innerHTML = '<strong>' + esc(weekName(f)) + '</strong> produced <strong>' + pkrM(fw.q.v) + '</strong> in quotations, <strong>' + pkrM(fw.po.v) + '</strong> in purchase orders received and <strong>' + pkrM(fw.dc.v) + '</strong> in delivery challans.' +
+		el('ov-note').innerHTML = '<strong>' + esc(weekName(f)) + '</strong> produced <strong>' + pkrM(fw.q.v) + '</strong> in quotations, <strong>' + pkrM(fw.po.v) + '</strong> in purchase orders received, <strong>' + pkrM(fw.dc.v) + '</strong> in delivery challans and <strong>' + pkrM(fw.inv.v) + '</strong> in posted invoices.' +
 			(parts.length > 1 || shownTeams().length > 1 ? ' ' + list(parts) + '.' : '');
 	}
 
@@ -582,11 +597,11 @@ include_once('../v3/includes/sidebar.php');
 		var f = focus(), p = prev();
 		var cols = [['enq', 'n', 'Enq.'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M']];
 		if (!S.rev) cols.push(['rq', 'n', 'Revised'], ['rq', 'v', 'Revised M']);
-		cols.push(['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M'], ['fu', 'n', 'Follow-ups']);
+		cols.push(['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M'], ['inv', 'n', 'Invoices'], ['inv', 'v', 'Invoiced M'], ['fu', 'n', 'Follow-ups']);
 		var tot = blank();
 		var body = WEEKS.map(function (w) {
 			var b = wm[w.start];
-			['enq', 'q', 'rq', 'po', 'dc', 'fu'].forEach(function (m) { tot[m].n += b[m].n; tot[m].v += b[m].v; });
+			['enq', 'q', 'rq', 'po', 'dc', 'inv', 'fu'].forEach(function (m) { tot[m].n += b[m].n; tot[m].v += b[m].v; });
 			return '<tr' + (w === f ? ' class="sd-focus-row"' : '') + '><td>' + esc(w.label) + ' <span style="color:var(--sd-muted);font-weight:500">' + esc(w.range) + '</span>' + (w.partial ? ' <span class="sd-flag" title="Partial week">*</span>' : '') + '</td>' +
 				cols.map(function (c) {
 					if (c[0] === 'fu' && !fuKnown(w.start)) return '<td title="Follow-ups were not recorded in the ERP yet">—</td>';
@@ -603,13 +618,13 @@ include_once('../v3/includes/sidebar.php');
 			var c = ch(m);
 			return kpi(f.label + ' ' + label + ' change', '<span class="' + (c == null ? '' : c >= 0 ? 'sd-up' : 'sd-down') + '">' + pct(c, true) + '</span>', p ? 'Versus ' + esc(p.label) + ' value (' + pkrM(pw[m].v) + ' → ' + pkrM(fw[m].v) + ')' : 'No earlier week in range', color);
 		};
-		el('wk-changes').innerHTML = card('q', 'quote', C.q) + card('po', 'PO', C.po) + card('dc', 'DC', C.dc);
+		el('wk-changes').innerHTML = card('q', 'quote', C.q) + card('po', 'PO', C.po) + card('dc', 'DC', C.dc) + card('inv', 'invoiced', C.inv);
 		var word = function (c) { return c == null ? 'could not be compared' : (c >= 0 ? 'rose ' : 'fell ') + Math.abs(Math.round(c * 100)) + '%'; };
-		el('wk-note').innerHTML = p ? 'Management reading: quotation value <strong>' + word(ch('q')) + '</strong>, PO value <strong>' + word(ch('po')) + '</strong> and DC value <strong>' + word(ch('dc')) + '</strong> versus ' + esc(p.label) + '. ' +
+		el('wk-note').innerHTML = p ? 'Management reading: quotation value <strong>' + word(ch('q')) + '</strong>, PO value <strong>' + word(ch('po')) + '</strong>, DC value <strong>' + word(ch('dc')) + '</strong> and invoiced value <strong>' + word(ch('inv')) + '</strong> versus ' + esc(p.label) + '. ' +
 			esc(weekName(f)) + ' had ' + num(fw.enq.n) + ' enquiries and ' + num(fw.q.n) + ' ' + qLabel() + (fw.q.n ? ', an average of ' + pkrM(fw.q.v / fw.q.n) + ' per quotation' : '') + '.' : 'Only one week is shown, so there is nothing to compare with.';
 
 		var stats = {};
-		['q', 'po', 'dc'].forEach(function (m) {
+		['q', 'po', 'dc', 'inv'].forEach(function (m) {
 			var vals = series(wm, m);
 			stats[m] = { mean: mean(vals), median: median(vals), z: zOf(fw[m].v, vals) };
 			var colors = WEEKS.map(function (w) { return w === f ? darker(MEASURES[m].color) : MEASURES[m].color; });
@@ -622,9 +637,9 @@ include_once('../v3/includes/sidebar.php');
 			if (Math.abs(z) < 0.25) return label + ' is near the ' + WEEKS.length + '-week mean';
 			return label + ' is ' + (z > 0 ? 'above' : 'below') + ' the ' + WEEKS.length + '-week mean' + (Math.abs(z) > 2 ? ' (extraordinary, z ' + zText(z) + ')' : '');
 		};
-		el('wk-trend-note').innerHTML = esc(f.label) + ' ' + rel('q', 'quotation value') + ', ' + rel('po', 'PO value') + ' and ' + rel('dc', 'DC value') + '.';
+		el('wk-trend-note').innerHTML = esc(f.label) + ' ' + rel('q', 'quotation value') + ', ' + rel('po', 'PO value') + ', ' + rel('dc', 'DC value') + ' and ' + rel('inv', 'invoiced value') + '.';
 
-		['q', 'po', 'dc'].forEach(function (m) {
+		['q', 'po', 'dc', 'inv'].forEach(function (m) {
 			var run = 0, cum = series(wm, m).map(function (v) { run += v; return run; });
 			el('cu-f-' + m).textContent = 'Closing: ' + pkrM(run);
 			chart('cu-c-' + m, {
@@ -637,7 +652,7 @@ include_once('../v3/includes/sidebar.php');
 	}
 
 	function teamTable(tm, withFu, fuOk) {
-		var cols = [['enq', 'n', 'Enquiries'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M'], ['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M']];
+		var cols = [['enq', 'n', 'Enquiries'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M'], ['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M'], ['inv', 'n', 'Invoices'], ['inv', 'v', 'Invoiced M']];
 		if (withFu) cols.push(['fu', 'n', 'Follow-ups']);
 		var tot = blank();
 		var teams = shownTeams();
@@ -660,11 +675,11 @@ include_once('../v3/includes/sidebar.php');
 		var tm = byTeam(rows);
 		el('tm-table').innerHTML = teamTable(tm, true, WEEKS.some(function (w) { return fuKnown(w.start); }));
 		var cats = teams.map(teamShort), colors = teams.map(function (t) { return TEAM_COLOR[t]; });
-		['q', 'po', 'dc'].forEach(function (m) { barChart('tm-c-' + m, cats, teams.map(function (t) { return tm[t][m].v; }), colors, MEASURES[m].label + ' value'); });
-		var lq = leaderOf(tm, 'q'), lpo = leaderOf(tm, 'po'), ldc = leaderOf(tm, 'dc');
+		['q', 'po', 'dc', 'inv'].forEach(function (m) { barChart('tm-c-' + m, cats, teams.map(function (t) { return tm[t][m].v; }), colors, MEASURES[m].label + ' value'); });
+		var lq = leaderOf(tm, 'q'), lpo = leaderOf(tm, 'po'), ldc = leaderOf(tm, 'dc'), linv = leaderOf(tm, 'inv');
 		el('tm-note').innerHTML = teams.length < 2 ? 'Only one team is selected.' :
 			'Across ' + esc(first.label) + '–' + esc(f.label) + ', ' + (lq ? '<strong>' + esc(teamShort(lq.team)) + '</strong> leads quotation value' : 'no team has quotation value') +
-			(lpo ? ', <strong>' + esc(teamShort(lpo.team)) + '</strong> leads PO value' : '') + (ldc ? ' and <strong>' + esc(teamShort(ldc.team)) + '</strong> leads DC value' : '') + '.';
+			(lpo ? ', <strong>' + esc(teamShort(lpo.team)) + '</strong> leads PO value' : '') + (ldc ? ', <strong>' + esc(teamShort(ldc.team)) + '</strong> leads DC value' : '') + (linv ? ' and <strong>' + esc(teamShort(linv.team)) + '</strong> leads invoiced value' : '') + '.';
 
 		el('tm-title-focus').textContent = weekName(f) + ' team performance · ' + f.range;
 		var fRows = rows.filter(function (r) { return r.wk === f.start; });
@@ -675,7 +690,7 @@ include_once('../v3/includes/sidebar.php');
 			var l = leaderOf(ft, m);
 			return kpi(label + ' leader', l ? esc(teamShort(l.team)) + ': ' + pkrM(l.v) : '—', l && fTot[m].v ? Math.round(l.v / fTot[m].v * 100) + '% of ' + esc(f.label) + ' ' + LOWER[m] + ' value' : 'No value this week', color);
 		};
-		el('tf-leaders').innerHTML = leaderCard('q', 'Quote', C.q) + leaderCard('po', 'PO', C.po) + leaderCard('dc', 'DC', C.dc);
+		el('tf-leaders').innerHTML = leaderCard('q', 'Quote', C.q) + leaderCard('po', 'PO', C.po) + leaderCard('dc', 'DC', C.dc) + leaderCard('inv', 'Invoiced', C.inv);
 		var notes = [];
 		if (fuKnown(f.start)) {
 			var lf = leaderOf(ft, 'fu');
@@ -700,12 +715,12 @@ include_once('../v3/includes/sidebar.php');
 		trows.forEach(function (r) { add(tt, r); });
 		var tw = twm[f.start], color = TEAM_COLOR[S.team];
 		el('tt-kpis').innerHTML = kpi('Quotation value', pkrM(tt.q.v), f.label + ': ' + m3(tw.q.v), color) + kpi('PO value', pkrM(tt.po.v), f.label + ': ' + m3(tw.po.v), color) +
-			kpi('DC value', pkrM(tt.dc.v), f.label + ': ' + m3(tw.dc.v), color) +
+			kpi('DC value', pkrM(tt.dc.v), f.label + ': ' + m3(tw.dc.v), color) + kpi('Invoiced value', pkrM(tt.inv.v), f.label + ': ' + m3(tw.inv.v), color) +
 			kpi('Follow-ups', WEEKS.some(function (w) { return fuKnown(w.start); }) ? num(tt.fu.n) : '—', fuKnown(f.start) ? f.label + ': ' + num(tw.fu.n) : 'Not recorded in these weeks', color);
-		['q', 'po', 'dc'].forEach(function (m) { barChart('tt-c-' + m, weekCats(), series(twm, m), color, MEASURES[m].label + ' value', { tip: weekTip(teamShort(S.team) + ' ' + MEASURES[m].label.toLowerCase()) }); });
+		['q', 'po', 'dc', 'inv'].forEach(function (m) { barChart('tt-c-' + m, weekCats(), series(twm, m), color, MEASURES[m].label + ' value', { tip: weekTip(teamShort(S.team) + ' ' + MEASURES[m].label.toLowerCase()) }); });
 		var lead = [];
-		[['q', 'quoted value'], ['po', 'PO value'], ['dc', 'DC value']].forEach(function (x) { var l = leaderOf(ft, x[0]); if (l && l.team === S.team) lead.push(x[1]); });
-		el('tt-note').innerHTML = esc(weekName(f)) + ': ' + num(tw.q.n) + ' ' + qLabel() + ', ' + num(tw.po.n) + ' POs and ' + num(tw.dc.n) + ' DC records.' + (lead.length && teams.length > 1 ? ' Leads ' + esc(f.label) + ' ' + list(lead) + '.' : '');
+		[['q', 'quoted value'], ['po', 'PO value'], ['dc', 'DC value'], ['inv', 'invoiced value']].forEach(function (x) { var l = leaderOf(ft, x[0]); if (l && l.team === S.team) lead.push(x[1]); });
+		el('tt-note').innerHTML = esc(weekName(f)) + ': ' + num(tw.q.n) + ' ' + qLabel() + ', ' + num(tw.po.n) + ' POs, ' + num(tw.dc.n) + ' DC records and ' + num(tw.inv.n) + ' invoices.' + (lead.length && teams.length > 1 ? ' Leads ' + esc(f.label) + ' ' + list(lead) + '.' : '');
 	}
 
 	function heat(tableId, grid, fmt, color) {
@@ -723,7 +738,7 @@ include_once('../v3/includes/sidebar.php');
 		el(tableId).innerHTML = html + '</tbody>';
 	}
 	function renderWeekdays(rows) {
-		var opts = [['q', 'Quotations'], ['po', 'Purchase orders'], ['dc', 'Delivery challans'], ['enq', 'Enquiries']];
+		var opts = [['q', 'Quotations'], ['po', 'Purchase orders'], ['dc', 'Delivery challans'], ['inv', 'Invoices'], ['enq', 'Enquiries']];
 		el('wd-pills').innerHTML = opts.map(function (o) { return '<button type="button" class="sd-pill" data-wd="' + o[0] + '" aria-pressed="' + (S.wdMetric === o[0]) + '">' + o[1] + '</button>'; }).join('');
 		var m = S.wdMetric, M = MEASURES[m], asOf = D.period.asOf;
 		var cnt = [], val = [];
@@ -739,7 +754,7 @@ include_once('../v3/includes/sidebar.php');
 			var day = addDays(w.start, i);
 			if (day < D.period.from || day > asOf) { cnt[i][j] = null; val[i][j] = null; }
 		} });
-		el('wd-h-count').textContent = (m === 'enq' ? 'Enquiry' : M.label.replace(/s$/, '').replace(/^Purchase order$/, 'PO').replace(/^Delivery challan$/, 'DC')) + ' count';
+		el('wd-h-count').textContent = (m === 'enq' ? 'Enquiry' : m === 'inv' ? 'Invoice' : M.label.replace(/s$/, '').replace(/^Purchase order$/, 'PO').replace(/^Delivery challan$/, 'DC')) + ' count';
 		heat('wd-count', cnt, function (c) { return num(c); }, M.color);
 		if (M.value) {
 			el('wd-h-value').textContent = M.label + ' value · PKR M';
@@ -764,17 +779,17 @@ include_once('../v3/includes/sidebar.php');
 				(si >= 0 && second > 0 ? ' ' + ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][si] + ' follows at ' + fmtv(second) + '.' : '') + ' Sunday documents count in their week but are not shown here.';
 		}
 
-		// Weekday baseline: quotation, PO and DC value per weekday, focus week vs median and z.
+		// Weekday baseline: quotation, PO, DC and invoiced value per weekday, focus week vs median and z.
 		el('wd-base-title').textContent = 'Weekday baseline versus ' + weekName(f);
-		var base = { q: [], po: [], dc: [] };
-		['q', 'po', 'dc'].forEach(function (mm) { for (var i = 0; i < 6; i++) base[mm].push(WEEKS.map(function () { return 0; })); });
+		var base = { q: [], po: [], dc: [], inv: [] };
+		['q', 'po', 'dc', 'inv'].forEach(function (mm) { for (var i = 0; i < 6; i++) base[mm].push(WEEKS.map(function () { return 0; })); });
 		rows.forEach(function (r) {
 			var mm = metricOf(r); if (!base[mm] || r.wd > 6 || wIx[r.wk] == null) return;
 			var v = valueOf(r); if (v != null) base[mm][r.wd - 1][wIx[r.wk]] += v;
 		});
-		var html = '<thead><tr><th>Weekday</th>' + ['Quote', 'PO', 'DC'].map(function (h) { return '<th>' + h + ': ' + esc(f.label) + ' / median / z</th>'; }).join('') + '</tr></thead><tbody>';
+		var html = '<thead><tr><th>Weekday</th>' + ['Quote', 'PO', 'DC', 'Invoiced'].map(function (h) { return '<th>' + h + ': ' + esc(f.label) + ' / median / z</th>'; }).join('') + '</tr></thead><tbody>';
 		for (var d = 0; d < 6; d++) {
-			html += '<tr><td>' + DAYS[d] + '</td>' + ['q', 'po', 'dc'].map(function (mm) {
+			html += '<tr><td>' + DAYS[d] + '</td>' + ['q', 'po', 'dc', 'inv'].map(function (mm) {
 				var all = base[mm][d].filter(function (x, j) { var day = addDays(WEEKS[j].start, d); return day >= D.period.from && day <= asOf; });
 				if (addDays(f.start, d) > asOf) return '<td>not reached yet</td>';
 				var x = base[mm][d][fj], z = zOf(x, all);
@@ -787,7 +802,7 @@ include_once('../v3/includes/sidebar.php');
 	function renderStats(rows, wm) {
 		var f = focus();
 		el('st-title').textContent = 'Weekly distribution and ' + weekName(f) + ' position · ' + WEEKS.length + ' weeks';
-		var defs = [['Enquiries', 'enq', 'n', 1], [S.rev ? 'Quotations incl. revisions' : 'Quotation count', 'q', 'n', 1], ['Quotation value (PKR M)', 'q', 'v', 2], ['PO count', 'po', 'n', 1], ['PO value (PKR M)', 'po', 'v', 2], ['DC count', 'dc', 'n', 1], ['DC value (PKR M)', 'dc', 'v', 2], ['Follow-ups', 'fu', 'n', 1]];
+		var defs = [['Enquiries', 'enq', 'n', 1], [S.rev ? 'Quotations incl. revisions' : 'Quotation count', 'q', 'n', 1], ['Quotation value (PKR M)', 'q', 'v', 2], ['PO count', 'po', 'n', 1], ['PO value (PKR M)', 'po', 'v', 2], ['DC count', 'dc', 'n', 1], ['DC value (PKR M)', 'dc', 'v', 2], ['Invoices posted', 'inv', 'n', 1], ['Invoiced value (PKR M)', 'inv', 'v', 2], ['Follow-ups', 'fu', 'n', 1]];
 		if (!S.rev) defs.splice(3, 0, ['Revised quotations', 'rq', 'n', 1]);
 		var flagged = [];
 		var body = defs.map(function (d) {
@@ -828,7 +843,7 @@ include_once('../v3/includes/sidebar.php');
 			return kpi((m.whole ? 'Final · ' : 'Captured · ') + m.name, dm(m.from) + '–' + dm(m.to), num(m.days) + ' reporting day' + (m.days === 1 ? '' : 's'), [C.q, C.po, C.focus][(3 - arr.length + i) % 3]);
 		}).join('') + kpi(last.name + ' quote value', pkrM(bm[last.key].q.v), last.days ? pkrM(bm[last.key].q.v / last.days) + ' per reporting day' : '', C.dc);
 		var cats = months.map(function (m) { return m.label; });
-		['q', 'po', 'dc'].forEach(function (k) {
+		['q', 'po', 'dc', 'inv'].forEach(function (k) {
 			var colors = months.map(function (m) { return m.whole ? MEASURES[k].color : alpha(MEASURES[k].color, 0.55); });
 			barChart('mo-c-' + k, cats, months.map(function (m) { return bm[m.key][k].v; }), colors, MEASURES[k].label + ' value');
 			el('mo-r-' + k).innerHTML = '<strong style="color:var(--sd-ink)">Per reporting day</strong><br>' + months.map(function (m) { return esc(m.label) + ': ' + (m.days ? pkrM(bm[m.key][k].v / m.days) : '—'); }).join(' · ');
@@ -852,7 +867,7 @@ include_once('../v3/includes/sidebar.php');
 		var people = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.b.q.v - a.b.q.v || a.name.localeCompare(b.name); });
 		if (!people.length) { el('pp-table').innerHTML = '<tbody><tr><td class="sd-empty">No documents for the teams selected.</td></tr></tbody>'; return; }
 		var tot = blank();
-		var cols = [['enq', 'n', 'Enq.'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M'], ['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M'], ['fu', 'n', 'Follow-ups']];
+		var cols = [['enq', 'n', 'Enq.'], ['q', 'n', S.rev ? 'Quotes + rev.' : 'Quotes'], ['q', 'v', 'Quote M'], ['po', 'n', 'POs'], ['po', 'v', 'PO M'], ['dc', 'n', 'DCs'], ['dc', 'v', 'DC M'], ['inv', 'n', 'Invoices'], ['inv', 'v', 'Invoiced M'], ['fu', 'n', 'Follow-ups']];
 		el('pp-table').innerHTML = '<thead><tr><th>Salesperson</th><th class="sd-left">Team</th>' + cols.map(function (c) { return '<th>' + c[2] + '</th>'; }).join('') + '<th>Avg quote M</th></tr></thead><tbody>' +
 			people.map(function (p) {
 				Object.keys(tot).forEach(function (k) { tot[k].n += p.b[k].n; tot[k].v += p.b[k].v; });
@@ -892,7 +907,7 @@ include_once('../v3/includes/sidebar.php');
 		var active = {};
 		rows.forEach(function (r) { if (r.metric !== 'fu') active[r.date] = true; });
 		while (d <= D.period.asOf) { if (isWorkday(d) && !active[d]) gaps.push(d); d = addDays(d, 1); }
-		if (gaps.length) items.push(['info', num(gaps.length) + ' reporting day' + (gaps.length === 1 ? ' has' : 's have') + ' no enquiries, quotations, POs or DCs at all for the teams selected.', gaps.map(dm).join(', ') + '. If these were holidays, add them to the reporting calendar so per-day rates stay right.']);
+		if (gaps.length) items.push(['info', num(gaps.length) + ' reporting day' + (gaps.length === 1 ? ' has' : 's have') + ' no enquiries, quotations, POs, DCs or invoices at all for the teams selected.', gaps.map(dm).join(', ') + '. If these were holidays, add them to the reporting calendar so per-day rates stay right.']);
 
 		// Possible duplicates: two quotations of at least PKR 1M, within 3 days, values within 0.01%.
 		var big = quotes.filter(function (r) { var v = valueOf(r); return v != null && v >= 1e6; }).sort(function (a, b) { return valueOf(a) - valueOf(b); });
@@ -981,7 +996,7 @@ include_once('../v3/includes/sidebar.php');
 	}
 
 	function csv() {
-		var labels = { enq: 'Enquiry', q: 'Quotation', rq: 'Revised quotation', po: 'PO received', dc: 'Delivery challan', fu: 'Follow-up' };
+		var labels = { enq: 'Enquiry', q: 'Quotation', rq: 'Revised quotation', po: 'PO received (OC)', dc: 'Delivery challan', inv: 'Posted invoice', fu: 'Follow-up' };
 		var head = ['Date', 'Week', 'Weekday', 'Measure', 'Team', 'Salesperson', 'Document', 'Sales case', 'Value used (PKR)', 'Value without GST (PKR)', 'Line value as entered (PKR)'];
 		var wl = {};
 		WEEKS.forEach(function (w) { wl[w.start] = w.label; });

@@ -126,16 +126,24 @@ function salesReportReceivableMovements($db, $from, $to, &$errors) {
 	return $movements;
 }
 
-/** Dated enquiry episodes with qualifying responses, closures and reopens. */
-function salesReportEnquiryEpisodes($db, $from, $to, &$errors) {
+/**
+ * Dated enquiry episodes with qualifying responses, closures and reopens.
+ *
+ * $stillUnanswered (Sales Performance Dashboard): an enquiry is unanswered only if it has not been
+ * answered since, up to today; one answered after the period is not unanswered in it. Only those
+ * episodes are returned, with 'closed' = the sales case is closed today. Without it (Executive
+ * Report), each episode carries the date it ended as known at $to, for "open at each cutoff".
+ */
+function salesReportEnquiryEpisodes($db, $from, $to, &$errors, $stillUnanswered = false) {
 	if (!sdHasTable($db, 'sales_performance_enquiry_events')) return null;
+	$upTo = $stillUnanswered ? '' : "e.business_at < DATE_ADD('$to', INTERVAL 1 DAY) AND ";
 	$rows = poRows($db, "SELECT e.salescaseref c, e.episode_no episode, e.event_type type, DATE(e.business_at) d,
-		COALESCE(sm.salesmanname, sc.salesman) sp, dm.name customer
+		COALESCE(sm.salesmanname, sc.salesman) sp, dm.name customer, sc.closed
 		FROM sales_performance_enquiry_events e
 		INNER JOIN salescase sc ON sc.salescaseref = e.salescaseref
 		LEFT JOIN salesman sm ON sm.salesmancode = e.credited_salesman_code
 		LEFT JOIN debtorsmaster dm ON dm.debtorno = sc.debtorno
-		WHERE e.business_at < DATE_ADD('$to', INTERVAL 1 DAY) AND e.voids_event_id IS NULL
+		WHERE $upTo e.voids_event_id IS NULL
 		AND NOT EXISTS (SELECT 1 FROM sales_performance_enquiry_events v WHERE v.voids_event_id = e.id)
 		AND NOT EXISTS (SELECT 1 FROM sales_performance_enquiry_events k WHERE k.corrects_event_id = e.id
 			AND k.voids_event_id IS NULL AND NOT EXISTS (SELECT 1 FROM sales_performance_enquiry_events v WHERE v.voids_event_id = k.id))
@@ -153,6 +161,9 @@ function salesReportEnquiryEpisodes($db, $from, $to, &$errors) {
 			// The ERP automatically records a quotation save as a response. Keep that established proxy visible.
 			$episodes[$key]['end'] = $row['d'];
 		}
+	}
+	if ($stillUnanswered) {
+		return array_values(array_filter($episodes, function ($row) use ($to) { return $row['end'] === null && $row['d'] <= $to; }));
 	}
 	return array_values(array_filter($episodes, function ($row) use ($from) { return $row['end'] === null || $row['end'] > $from; }));
 }
@@ -181,7 +192,12 @@ function salesReportQuotationTotals($quotes, $teamFor) {
 	return array_filter($customerTotals, function ($total) { return round($total, 8) > 0; });
 }
 
-function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', $person = null, $clientTeamFilter = false) {
+/**
+ * $dashboardRules (Sales Performance Dashboard): invoices come from the dashboard's own rows (credited to the
+ * sales case's salesperson), and unanswered enquiries are those still unanswered today, with enquiries on
+ * closed sales cases counted separately ('closed'). See salesReportEnquiryEpisodes().
+ */
+function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', $person = null, $clientTeamFilter = false, $dashboardRules = false) {
 	$errors = [];
 	$from = poEsc($db, $from);
 	$to = poEsc($db, $to);
@@ -195,6 +211,10 @@ function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', 
 	foreach ($activity['rows'] as $row) {
 		$metric = $row[2];
 		if (in_array($metric, ['enq', 'po', 'dc'], true)) $add($row[0], $activity['people'][$row[1]][0], $metric, $metric === 'enq' ? 1 : (float)$row[3]);
+		if ($metric === 'inv' && $dashboardRules) {
+			$add($row[0], $activity['people'][$row[1]][0], 'invoice', (float)$row[3]);
+			$add($row[0], $activity['people'][$row[1]][0], 'invoiceCount', 1);
+		}
 	}
 	$quotes = salesReportQuotationRows($db, $from, $to, $errors);
 	$positiveCustomers = salesReportQuotationTotals($quotes, $teamFor);
@@ -209,23 +229,27 @@ function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', 
 			$quotationFacts[] = [$row['d'], $customerKeys[$customer], $id, (float)$row['v']];
 		}
 	}
-	foreach (salesReportInvoiceRows($db, $from, $to, $errors) as $row) {
-		if ($person !== null && $row['code'] !== $person['code']) continue;
-		$add($row['d'], $row['sp'], 'invoice', (float)$row['v']);
-		$add($row['d'], $row['sp'], 'invoiceCount', (int)$row['n']);
+	if (!$dashboardRules) {
+		foreach (salesReportInvoiceRows($db, $from, $to, $errors) as $row) {
+			if ($person !== null && $row['code'] !== $person['code']) continue;
+			$add($row['d'], $row['sp'], 'invoice', (float)$row['v']);
+			$add($row['d'], $row['sp'], 'invoiceCount', (int)$row['n']);
+		}
 	}
 	foreach (salesReportReceivableMovements($db, $from, $to, $errors) as $row) $add($row[0], $row[1], 'ar', $row[2]);
-	$episodes = salesReportEnquiryEpisodes($db, $from, $to, $errors);
+	$episodes = salesReportEnquiryEpisodes($db, $from, $to, $errors, $dashboardRules);
 	$unanswered = [];
 	foreach ($episodes ?? [] as $row) {
 		$id = $teamFor($row['sp']);
-		if ($id !== null) $unanswered[] = [$row['c'], $row['customer'], $row['d'], $row['end'], $row['sp'], $id, (int)$row['episode'], $row['type']];
+		if ($id !== null) $unanswered[] = [$row['c'], $row['customer'], $row['d'], $row['end'], $row['sp'], $id, (int)$row['episode'], $row['type'],
+			$dashboardRules && (int)$row['closed'] === 1 ? 1 : 0];
 	}
 	ksort($daily);
+	$enquiryMetrics = $dashboardRules ? ['open', 'new', 'closed'] : ['open', 'new'];
 	$metricByFigure = ['Enquiries' => ['enq'], 'Enquiry corrections' => ['enq'], 'PO received' => ['po'], 'Delivery challans' => ['dc'],
 		'Customerwise quotations' => ['quote'], 'Posted invoices' => ['invoice', 'invoiceCount'], 'Outstanding receivables' => ['ar'],
-		'Unanswered enquiries' => ['open', 'new']];
-	$unavailable = $episodes === null ? ['open', 'new'] : [];
+		'Unanswered enquiries' => $enquiryMetrics];
+	$unavailable = $episodes === null ? $enquiryMetrics : [];
 	foreach (array_merge($activity['errors'], $errors) as $error) $unavailable = array_merge($unavailable, $metricByFigure[$error['figure']] ?? []);
 	$series = [];
 	foreach (['week' => true, 'month' => false] as $grain => $weekly) {
@@ -244,6 +268,11 @@ function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', 
 			foreach ($unanswered as $row) {
 				if ($row[2] > $bucket['to'] || ($row[3] !== null && $row[3] <= $bucket['to'])) continue;
 				$key = $row[5];
+				if ($row[8]) {
+					// Unanswered, and the sales case is closed: counted apart, by the period it was received in.
+					if ($row[2] >= $bucket['from']) $totals['closed'][$key] = ($totals['closed'][$key] ?? 0) + 1;
+					continue;
+				}
 				$totals['open'][$key] = ($totals['open'][$key] ?? 0) + 1;
 				if ($row[2] >= $bucket['from'] && $row[7] === 'received') $totals['new'][$key] = ($totals['new'][$key] ?? 0) + 1;
 			}
@@ -255,6 +284,7 @@ function salesReportTrends($db, $from, $to, $activity, $teamMap, $team = 'all', 
 		}
 	}
 	return ['teams' => (object)$labels, 'series' => $series, 'unanswered' => $unanswered, 'quotationFacts' => $quotationFacts,
+		'enquiryRule' => $dashboardRules ? 'stillUnanswered' : 'atCutoff', 'poBasis' => $dashboardRules ? 'ocDate' : 'poDate',
 		'period' => ['from' => $from, 'to' => $to, 'team' => $team, 'sp' => $person['code'] ?? 'all'],
 		'unavailable' => array_values(array_unique($unavailable)), 'errors' => $errors];
 }

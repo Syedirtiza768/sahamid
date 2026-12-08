@@ -13,9 +13,14 @@
  *   Quotation .......... Commercial Performance Report (bi/Commercial ReportingService): one row
  *                        per saved quotation, first option only, value without GST, less any
  *                        approved value exclusion. A revision is counted separately.
- *   PO received ........ Sales Executive Report / My Sales Activity: PO file on the case
- *                        (salescase.podate), else the first active recorded PO receipt.
- *                        Value = the case's OC value (first option).
+ *   PO received ........ One row per OC (the confirmation of one customer PO), dated by its OC date:
+ *                        the latest date set in sales_oc_date_changes, else the day the OC was created.
+ *                        Value = the OC's current value (first option), so an edited OC keeps its
+ *                        original date. OCs with no priced lines are left out. An OC the ERP made
+ *                        by itself for a direct DC counts only when the case has a PO file. A PO
+ *                        with no OC yet is counted once its OC is made (data notes give both numbers).
+ *   Posted invoice ..... Sales Executive rule: posted, unreversed invoices by invoice date, amount
+ *                        without GST; credited to the sales case's salesperson.
  *   Delivery challan ... Commercial Performance Report: one row per DC, first option only,
  *                        less any approved value exclusion (for example a pass-through order).
  *   Follow-up .......... My Sales Activity entries that have not been voided.
@@ -29,6 +34,7 @@
 
 require_once __DIR__ . '/pendingOrdersData.php'; // poTeamMap(), poTeamFor(), poRows()
 require_once __DIR__ . '/../../bi/bootstrap.php';
+require_once __DIR__ . '/salesReportInvoiceSource.php'; // salesReportPostedInvoiceHeaders()
 
 const SD_ZERO_DT = '0000-00-00 00:00:00';
 
@@ -68,7 +74,12 @@ function sdHasTable($db, $table) {
 /** A plain number for JSON: null stays null, everything else rounded to paisa. */
 function sdNum($v) { return $v === null || $v === '' ? null : round((float)$v, 2); }
 
-function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null) {
+/**
+ * $dashboardRules: the Sales Performance Dashboard's rules, which date POs received by OC date and add
+ * posted invoices. Without it (the Sales Executive Report), POs received follow the approved PO-date rule
+ * and invoices are left out, as that report reads them itself.
+ */
+function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null, $dashboardRules = false) {
 	$errors = [];
 	$notes = [];
 	$asOf = $to;
@@ -80,6 +91,8 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null)
 	$hasSp = $wantEnquiries && sdHasTable($db, 'sales_performance_enquiry_events');
 	$hasAdj = ($wantDeliveries || !$chartsOnly) && sdHasTable($db, 'sales_performance_adjustments');
 	$hasRc = $wantOrders && sdHasTable($db, 'sales_performance_po_receipts');
+	$hasOcDates = $wantOrders && $dashboardRules && sdHasTable($db, 'sales_oc_date_changes');
+	$wantInvoices = $dashboardRules && ($activityMetric === null || $activityMetric === 'inv');
 	$hasFu = !$chartsOnly && sdHasTable($db, 'sales_performance_followups');
 
 	// People are sent once; each row points at its salesperson by position.
@@ -135,8 +148,8 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null)
 			$errors[] = ['figure' => 'Quotations', 'error' => $e->getMessage()];
 		}
 
-		/* ------------------------------------------------------------ PO received (approved rule) */
-		if ($wantOrders) {
+		/* ------------------------------------------------------------ PO received: approved PO-date rule (Executive) */
+		if ($wantOrders && !$dashboardRules) {
 			$poJoin = $hasRc ? " LEFT JOIN (SELECT salescaseref, MIN(received_at) first_received FROM sales_performance_po_receipts
 					WHERE receipt_status = 'active' GROUP BY salescaseref) rc ON rc.salescaseref = sc.salescaseref" : '';
 			$poExpr = $hasRc ? "COALESCE(NULLIF(sc.podate, '" . SD_ZERO_DT . "'), rc.first_received)" : "NULLIF(sc.podate, '" . SD_ZERO_DT . "')";
@@ -149,6 +162,57 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null)
 					WHERE od.lineoptionno = 0 AND oo.optionno = 0 GROUP BY o.salescaseref) ov ON ov.salescaseref = sc.salescaseref
 				WHERE $poExpr >= '$f' AND $poExpr < DATE_ADD('$t', INTERVAL 1 DAY)";
 			foreach (poRows($db, $poSql, 'PO received', $errors) as $r) $add($r['d'], $r['sp'], 'po', $r['v'], $r['v'], $r['c'], $r['c']);
+		}
+
+		/* ------------------------------------------------------------ PO received, by OC date (dashboard) */
+		if ($wantOrders && $dashboardRules) {
+			// One row per OC (each OC is the confirmation of one customer PO), dated by its OC date and valued
+			// at the OC's current first-option value, so later edits show on the original date.
+			$ocDate = $hasOcDates ? "COALESCE(oc_set.new_date, DATE(o.created))" : "DATE(o.created)";
+			$ocDateJoin = $hasOcDates ? " LEFT JOIN (SELECT c.orderno, c.new_date FROM sales_oc_date_changes c
+					INNER JOIN (SELECT orderno, MAX(id) id FROM sales_oc_date_changes GROUP BY orderno) l ON l.id = c.id) oc_set ON oc_set.orderno = o.orderno" : '';
+			// An OC the ERP made by itself when a DC was saved on a case with no quotation (a direct sale) counts
+			// only when the case has a PO file (salescase.podate). It is the OC with no source quotation made on
+			// the same date as the case's automatic quotation (see QuotationSource::autoMadeFromDcSet()).
+			$autoQuotes = \SAHamid\BI\Commercial\Source\QuotationSource::autoMadeFromDcSet();
+			$poSql = "SELECT $ocDate d, sc.salesman sp, o.orderno k, o.salescaseref c, ov.v,
+					(dc_made.salescaseref IS NOT NULL AND NOT (sc.podate > '1900-01-02')) direct_no_po
+				FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) created, MIN(quotationno) quotationno FROM ocs GROUP BY orderno) o
+				$ocDateJoin
+				INNER JOIN salescase sc ON sc.salescaseref = o.salescaseref
+				INNER JOIN (SELECT od.orderno, SUM(od.unitprice * (1 - od.discountpercent) * od.quantity * oo.quantity) v
+					FROM ocdetails od
+					INNER JOIN ocoptions oo ON oo.orderno = od.orderno AND oo.lineno = od.orderlineno
+					WHERE od.lineoptionno = 0 AND oo.optionno = 0 GROUP BY od.orderno) ov ON ov.orderno = o.orderno
+				LEFT JOIN (SELECT DISTINCT aq.salescaseref, aq.orddate FROM salesorders aq INNER JOIN $autoQuotes auto_q ON auto_q.orderno = aq.orderno) dc_made
+					ON dc_made.salescaseref = o.salescaseref AND dc_made.orddate = o.created AND o.quotationno = 0
+				WHERE $ocDate BETWEEN '$f' AND '$t'";
+			$directNoPo = 0;
+			foreach (poRows($db, $poSql, 'PO received', $errors) as $r) {
+				if ((int)$r['direct_no_po'] === 1) { $directNoPo++; continue; }
+				$add($r['d'], $r['sp'], 'po', $r['v'], $r['v'], $r['k'], $r['c']);
+			}
+			if ($directNoPo > 0 && !$chartsOnly) {
+				$notes[] = $directNoPo . ' OC' . ($directNoPo === 1 ? ' was' : 's were') . ' made automatically by a direct DC on a case with no PO file, so '
+					. ($directNoPo === 1 ? 'it is' : 'they are') . ' not counted as a PO received. Upload the PO file (or set the PO date) on the sales case to count one.';
+			}
+
+			// A PO with no OC yet is counted once its OC exists, on the OC date. Say how many are waiting.
+			if (!$chartsOnly) {
+				$poJoin = $hasRc ? " LEFT JOIN (SELECT salescaseref, MIN(received_at) first_received FROM sales_performance_po_receipts
+						WHERE receipt_status = 'active' GROUP BY salescaseref) rc ON rc.salescaseref = sc.salescaseref" : '';
+				$poExpr = $hasRc ? "COALESCE(NULLIF(sc.podate, '" . SD_ZERO_DT . "'), rc.first_received)" : "NULLIF(sc.podate, '" . SD_ZERO_DT . "')";
+				$waiting = poRows($db, "SELECT COUNT(*) n FROM salescase sc $poJoin
+					WHERE $poExpr >= '$f' AND $poExpr < DATE_ADD('$t', INTERVAL 1 DAY)
+					AND NOT EXISTS (SELECT 1 FROM ocs o INNER JOIN ocdetails od ON od.orderno = o.orderno AND od.lineoptionno = 0
+						INNER JOIN ocoptions oo ON oo.orderno = od.orderno AND oo.lineno = od.orderlineno AND oo.optionno = 0
+						WHERE o.salescaseref = sc.salescaseref)", 'POs without an OC', $errors);
+				$waitingCount = (int)($waiting[0]['n'] ?? 0);
+				if ($waitingCount > 0) {
+					$notes[] = $waitingCount . ' sales case' . ($waitingCount === 1 ? ' has' : 's have') . ' a PO received in this period but no OC yet. '
+						. 'POs are counted on their OC date, so ' . ($waitingCount === 1 ? 'it is' : 'they are') . ' not in the PO figures until the OC is made.';
+				}
+			}
 		}
 
 		/* ------------------------------------------------------------ delivery challans */
@@ -171,6 +235,21 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null)
 				$net = $raw === null ? null : max($raw - (float)$r['x'], 0);
 				$add($r['d'], $r['sp'], 'dc', $net, $raw, $r['k'], $r['c']);
 			}
+		}
+
+		/* ------------------------------------------------------------ posted invoices */
+		if ($wantInvoices) {
+			// Posted, unreversed invoices by invoice date (the Executive rule), amount without GST, credited to the
+			// sales case's salesperson like every other figure here; the customer branch's salesperson only when
+			// an invoice has no sales case.
+			$invSql = "SELECT DATE(i.invoicesdate) d, COALESCE(NULLIF(TRIM(sc.salesman), ''), sm.salesmanname) sp, i.invoiceno k, i.salescaseref c, SUM(dt.ovamount) v
+				FROM " . salesReportPostedInvoiceHeaders($f, $t, true) . " i
+				INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = i.invoiceno AND dt.reversed = 0
+				LEFT JOIN salescase sc ON sc.salescaseref = i.salescaseref
+				LEFT JOIN custbranch cb ON cb.branchcode = i.branchcode AND cb.debtorno = i.debtorno
+				LEFT JOIN salesman sm ON sm.salesmancode = cb.salesman
+				GROUP BY i.invoiceno, DATE(i.invoicesdate), sp, i.salescaseref";
+			foreach (poRows($db, $invSql, 'Posted invoices', $errors) as $r) $add($r['d'], $r['sp'], 'inv', $r['v'], $r['v'], $r['k'], $r['c']);
 		}
 
 		/* ------------------------------------------------------------ follow-ups */

@@ -1419,9 +1419,42 @@
 	    	value = ($(this).is(":checked")) ? 1 : 0;
 	    }
 
+	    // The OC date is logged with a reason (oc/api/updateOcDate.php), not saved like the other fields.
+	    if(name == "confirmeddate"){
+	    	var reason = window.prompt("Why is the OC date being changed to " + value + "?");
+	    	if(!reason || $.trim(reason).length < 3){
+	    		ref.css("border","2px red solid");
+	    		NProgress.done();
+	    		alert("The OC date was not changed: a reason is needed.");
+	    		return;
+	    	}
+	    	ref.prop("disabled",true);
+	    	ref.css("border","2px orange solid");
+	    	$.ajax({
+	    		type: 'POST',
+	    		url: rootpath+"/oc/api/updateOcDate.php",
+	    		data: {orderno: order, salescaseref: salesref, ocdate: value, reason: reason, FormID: formID},
+	    		dataType: "json",
+	    		success: function(r){
+	    			ref.css("border", r.status == "success" ? "2px green solid" : "2px red solid");
+	    			if(r.status != "success") alert(r.message || "The OC date could not be saved.");
+	    		},
+	    		error: function(xhr){
+	    			ref.css("border","2px red solid");
+	    			var r = xhr.responseJSON;
+	    			alert(r && r.message ? r.message : "The OC date could not be saved.");
+	    		},
+	    		complete: function(){
+	    			ref.prop("disabled",false);
+	    			NProgress.done();
+	    		}
+	    	});
+	    	return;
+	    }
+
 	    $(this).prop("disabled",true);
 
-		ref.css("border","2px orange solid");					
+		ref.css("border","2px orange solid");
 
 	    $.ajax({
 			type: 'POST',

@@ -5,10 +5,26 @@ namespace SAHamid\BI\Commercial\Source;
 use SAHamid\BI\Commercial\Valuation\TaxPolicy;
 use SAHamid\BI\Exception\BIException;
 
-/** One canonical fact per saved quotation document (legacy document-date proxy). */
+/**
+ * One canonical fact per saved quotation document (legacy document-date proxy).
+ *
+ * Not counted: the quotation row the ERP makes by itself when a DC is saved on a sales case that has
+ * no quotation (dc/api/saveDC.php, shopdc/api/saveDC.php). That save also makes an OC with no source
+ * quotation, both on the DC's date, so the row is the case's first salesorders row and sits on the same
+ * date (midnight) as an OC whose quotationno is 0. No quotation was given to the customer.
+ */
 class QuotationSource
 {
 	private $taxPolicy;
+
+	/** Order numbers of quotation rows made by a DC save rather than by a salesperson (worked out once per query). */
+	public static function autoMadeFromDcSet()
+	{
+		return "(SELECT DISTINCT auto_so.orderno FROM salesorders auto_so
+			INNER JOIN (SELECT salescaseref, MIN(orderno) first_no FROM salesorders GROUP BY salescaseref) first_so ON first_so.first_no = auto_so.orderno
+			INNER JOIN ocs dc_oc ON dc_oc.salescaseref = auto_so.salescaseref AND dc_oc.quotationno = 0 AND dc_oc.orddate = auto_so.orddate
+			WHERE auto_so.quotation = 1)";
+	}
 
 	public function __construct(TaxPolicy $taxPolicy = null)
 	{
@@ -78,7 +94,8 @@ class QuotationSource
 				INNER JOIN salescase qsc ON qsc.salescaseref = qso.salescaseref
 				WHERE qo.optionno = 0 AND qso.orddate BETWEEN ? AND ? $quickScope GROUP BY qo.orderno
 			) quick ON quick.orderno = so.orderno
-			WHERE $where AND so.quotation = 1 $mainScope
+			LEFT JOIN " . self::autoMadeFromDcSet() . " auto_dc ON auto_dc.orderno = so.orderno
+			WHERE $where AND so.quotation = 1 $mainScope AND auto_dc.orderno IS NULL
 			ORDER BY so.orddate, so.orderno";
 
 		$params = array_merge(array($from, $through), $scopeNames, array($from, $through), $scopeNames, array($from, $through), $scopeNames);
@@ -225,7 +242,9 @@ class QuotationSource
 			 FROM sales_performance_quotation_issues qi
 			 LEFT JOIN salesman sm ON sm.salesmancode=qi.credited_salesman_code
 			 LEFT JOIN (SELECT source_key, SUM(excluded_amount) AS excluded_amount FROM sales_performance_adjustments WHERE metric_key='quotation' AND status='approved' AND adjustment_type='value_exclusion' GROUP BY source_key) adj ON adj.source_key=CAST(qi.orderno AS CHAR)
+			 LEFT JOIN " . self::autoMadeFromDcSet() . " auto_dc ON auto_dc.orderno=qi.orderno
 			 WHERE qi.issue_kind IN ('issued','revised') AND qi.issued_at BETWEEN ? AND ? $where
+			 AND auto_dc.orderno IS NULL
 			 ORDER BY qi.issued_at, qi.id",
 			$params
 		);

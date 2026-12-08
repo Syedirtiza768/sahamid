@@ -1,23 +1,42 @@
 (function () {
     'use strict';
 
-    var enquiryMetrics = { new: 'New enquiries still unanswered', open: 'Unanswered enquiry backlog' };
-    var metrics = [
-        ['enq', 'Enquiries received', 'Count of enquiries received in each period.'],
-        ['new', enquiryMetrics.new, 'Received during the period and still unanswered at its close. Recorded events only.'],
-        ['open', enquiryMetrics.open, 'Open and unanswered at each cutoff, including earlier enquiries. Recorded events only.'],
-        ['quote', 'Quotation value', 'Latest quotation per case, using the Customerwise Sales Director calculation.'],
-        ['po', 'PO value received', 'Order confirmation value for cases with a customer PO received in the period.'],
-        ['dc', 'Delivery challan value', 'Delivery challans dated in the period, after approved exclusions.'],
-        ['invoice', 'Invoiced amount', 'Posted invoice amount by invoice date.'],
-        ['invoiceCount', 'Invoices posted', 'Count of posted invoices by invoice date.'],
-        ['ar', 'Outstanding receivables', 'Open invoice balance at each cutoff, after allocations and applicable withholding.']
-    ];
+    var enquiryMetrics, metrics, documentLinks;
     var colours = ['#2275ae', '#0d8069', '#a75d08', '#7952b3', '#b64558', '#235569', '#4f7c32', '#555a91'];
     var amountMetrics = new Set(['quote', 'po', 'dc', 'invoice', 'ar']);
     var invoiceDocument = ['Invoice', 'PDFInvoice.php?InvoiceNo='];
-    var documentLinks = { quote: ['Quotation', 'PDFQuotation.php?QuotationNo='], dc: ['Delivery challan', 'PDFDCh.php?DCNo='],
-        invoice: invoiceDocument, invoiceCount: invoiceDocument, ar: invoiceDocument };
+
+    // The Sales Performance Dashboard sends enquiryRule 'stillUnanswered' and poBasis 'ocDate';
+    // the Sales Executive Report keeps the at-cutoff and PO-date rules.
+    function configure(data) {
+        var still = data.enquiryRule === 'stillUnanswered';
+        var byOc = data.poBasis === 'ocDate';
+        enquiryMetrics = still
+            ? { new: 'New enquiries not yet answered', open: 'Unanswered enquiries', closed: 'Unanswered enquiries on closed cases' }
+            : { new: 'New enquiries still unanswered', open: 'Unanswered enquiry backlog' };
+        metrics = [['enq', 'Enquiries received', 'Count of enquiries received in each period.']];
+        if (still) {
+            metrics.push(
+                ['new', enquiryMetrics.new, 'Received during the period and not answered since, up to today. Closed cases are counted separately. Recorded events only.'],
+                ['open', enquiryMetrics.open, 'Received by each cutoff, including earlier enquiries, and not answered since, up to today. Closed cases are counted separately. Recorded events only.'],
+                ['closed', enquiryMetrics.closed, 'Received during the period and never answered, on sales cases that are now closed. Not part of the two counts above.']);
+        } else {
+            metrics.push(
+                ['new', enquiryMetrics.new, 'Received during the period and still unanswered at its close. Recorded events only.'],
+                ['open', enquiryMetrics.open, 'Open and unanswered at each cutoff, including earlier enquiries. Recorded events only.']);
+        }
+        metrics.push(
+            ['quote', 'Quotation value', 'Latest quotation per case, using the Customerwise Sales Director calculation.'],
+            byOc ? ['po', 'PO value received', 'Each order confirmation (OC) by its OC date, at its current value. An OC made automatically by a direct DC counts only when the case has a PO file.']
+                : ['po', 'PO value received', 'Order confirmation value for cases with a customer PO received in the period.'],
+            ['dc', 'Delivery challan value', 'Delivery challans dated in the period, after approved exclusions.'],
+            ['invoice', 'Invoiced amount', 'Posted invoice amount by invoice date' + (byOc ? ', credited to the sales case’s salesperson.' : '.')],
+            ['invoiceCount', 'Invoices posted', 'Count of posted invoices by invoice date.'],
+            ['ar', 'Outstanding receivables', 'Open invoice balance at each cutoff, after allocations and applicable withholding.']);
+        documentLinks = { quote: ['Quotation', 'PDFQuotation.php?QuotationNo='], dc: ['Delivery challan', 'PDFDCh.php?DCNo='],
+            invoice: invoiceDocument, invoiceCount: invoiceDocument, ar: invoiceDocument };
+        if (byOc) documentLinks.po = ['OC', 'PDFOC.php?OrderConfirmationNo='];
+    }
     var whole = new Intl.NumberFormat('en-PK');
     var money = new Intl.NumberFormat('en-PK', { style: 'currency', currency: 'PKR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
     var escape = function (value) {
@@ -187,12 +206,16 @@
             var team = String(row[5]);
             if (!visibleTeams.has(team) || (detail.team !== 'all' && team !== detail.team)) return false;
             if (row[2] > detail.cutoff || (row[3] !== null && row[3] <= detail.cutoff)) return false;
+            // row[8]: the sales case is closed (dashboard rule); those enquiries are only in the closed-case figure.
+            if (detail.metric === 'closed') return row[8] === 1 && row[2] >= bucket.from;
+            if (row[8] === 1) return false;
             return detail.metric === 'open' || (row[2] >= bucket.from && row[7] === 'received');
         }).sort(function (a, b) { return a[2].localeCompare(b[2]) || a[0].localeCompare(b[0]); });
         var heading = enquiryMetrics[detail.metric] + ' · ' + whole.format(rows.length) + (rows.length === 1 ? ' case' : ' cases');
         var html = '<h3 id="sr-enquiry-title" tabindex="-1">' + escape(heading) + '</h3>' +
             '<p>' + escape(detail.team === 'all' ? 'All visible teams' : visibleTeams.get(detail.team)) + ' · ' + escape(dateLabel(bucket)) + '</p>' +
-            '<p>Historical response capture is incomplete. The ERP records quotation saves as a response.</p>';
+            '<p>' + (active.data.enquiryRule === 'stillUnanswered' ? 'Enquiries answered at any time up to today are not listed. ' : '') +
+            'Historical response capture is incomplete. The ERP records quotation saves as a response.</p>';
         var filters = [
             ['metric', 'Enquiry measure', available],
             ['team', 'Team', [['all', 'All visible teams']].concat(teams)],
@@ -336,6 +359,7 @@
         var hiddenTeams = Object.keys(hidden || {}).filter(function (name) { return hidden[name]; }).sort();
         var selection = JSON.stringify(hiddenTeams);
         if (active && active.data === data && active.selection === selection) return;
+        configure(data);
         active = { data: data, root: root, hidden: Object.fromEntries(hiddenTeams.map(function (name) { return [name, true]; })), selection: selection };
         document.getElementById('sr-grain').onchange = render;
         render();

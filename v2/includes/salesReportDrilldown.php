@@ -3,7 +3,7 @@
 require_once __DIR__ . '/salesReportTrends.php';
 
 /** Document rows for one segment, from the same sources and scope as the chart. */
-function salesReportDrilldown($db, $metric, $reportFrom, $reportTo, $from, $to, $teamMap, $visible, $team, $person, &$errors) {
+function salesReportDrilldown($db, $metric, $reportFrom, $reportTo, $from, $to, $teamMap, $visible, $team, $person, &$errors, $dashboardRules = false) {
 	$teamFor = salesReportTrendTeamResolver($teamMap, $visible, $person);
 	$rows = [];
 	$add = function ($date, $salesperson, $case, $document, $value, $quantity = 1, $debtor = '') use (&$rows, $teamFor, $team, $from, $to, $metric) {
@@ -19,6 +19,11 @@ function salesReportDrilldown($db, $metric, $reportFrom, $reportTo, $from, $to, 
 		foreach ($quotes as $row) {
 			if (isset($positive[$row['customer']])) $add($row['d'], $row['sp'], $row['c'], $row['document'], $row['v']);
 		}
+	} elseif (($metric === 'invoice' || $metric === 'invoiceCount') && $dashboardRules) {
+		// The dashboard credits invoices to the sales case's salesperson (see sdCompute()).
+		$activity = sdCompute($db, $reportFrom, $reportTo, true, 'inv', true);
+		$errors = array_merge($errors, $activity['errors']);
+		foreach ($activity['rows'] as $row) $add($row[0], $activity['people'][$row[1]][0], $row[6], $row[5], $row[3]);
 	} elseif ($metric === 'invoice' || $metric === 'invoiceCount') {
 		foreach (salesReportInvoiceRows($db, $reportFrom, $reportTo, $errors, true) as $row) {
 			if ($person !== null && $row['code'] !== $person['code']) continue;
@@ -33,7 +38,7 @@ function salesReportDrilldown($db, $metric, $reportFrom, $reportTo, $from, $to, 
 		}
 	} else {
 		// Use the report-wide date range so a DC with multiple headers gets the same date as in the chart.
-		$activity = sdCompute($db, $reportFrom, $reportTo, true, $metric);
+		$activity = sdCompute($db, $reportFrom, $reportTo, true, $metric, $dashboardRules);
 		$errors = array_merge($errors, $activity['errors']);
 		foreach ($activity['rows'] as $row) {
 			$add($row[0], $activity['people'][$row[1]][0], $row[6], $row[5], $row[3]);
@@ -63,7 +68,7 @@ function salesReportDrilldown($db, $metric, $reportFrom, $reportTo, $from, $to, 
 	return $rows;
 }
 
-function salesReportSendDrilldown($db, $input, $reportFrom, $reportTo, $teamMap, $scopeTeam, $person, $errors = []) {
+function salesReportSendDrilldown($db, $input, $reportFrom, $reportTo, $teamMap, $scopeTeam, $person, $errors = [], $dashboardRules = false) {
 	$metric = $input['drill'] ?? '';
 	$from = $input['bucketFrom'] ?? '';
 	$to = $input['bucketTo'] ?? '';
@@ -84,7 +89,7 @@ function salesReportSendDrilldown($db, $input, $reportFrom, $reportTo, $teamMap,
 		echo json_encode(['error' => 'Choose a valid chart segment.']);
 		return;
 	}
-	$rows = salesReportDrilldown($db, $metric, $reportFrom, $reportTo, $from, $to, $teamMap, $visible, $team, $person, $errors);
+	$rows = salesReportDrilldown($db, $metric, $reportFrom, $reportTo, $from, $to, $teamMap, $visible, $team, $person, $errors, $dashboardRules);
 	if ($errors) {
 		http_response_code(503);
 		echo json_encode(['error' => 'The records behind this segment could not be read. Try again.']);

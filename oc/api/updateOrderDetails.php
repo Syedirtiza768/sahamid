@@ -34,6 +34,17 @@
 	$name = $_POST['name'];
 	$value = $_POST['value'];
 
+	// The OC date is changed only through updateOcDate.php, which asks for a reason and logs the change.
+	if($name === 'confirmeddate' || !preg_match('/^[A-Za-z_]+$/', $name)){
+
+		echo json_encode([
+			'status' => 'error',
+			'message' => 'This field cannot be changed here.'
+		]);
+		return;
+
+	}
+
 	$value = str_replace("'", "\'", $value);
 
 	$db = createDBConnection();

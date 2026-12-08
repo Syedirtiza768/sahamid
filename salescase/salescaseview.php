@@ -4,6 +4,7 @@ $PathPrefix = '../';
 include('misc.php');
 include('../includes/session.inc');
 include('../includes/CountriesArray.php');
+require_once __DIR__ . '/../includes/salesDocumentDates.php';
 
 $salescase['salescaseref'] = $_GET['salescaseref'];
 
@@ -641,7 +642,24 @@ $canCreateRevision = userHasPermission($db, 'create_quotation_revision');
 								echo '</div>';
 							}
 						}
+						$poDateValue = (!empty($salescase['podate']) && substr($salescase['podate'], 0, 4) > '1900') ? substr($salescase['podate'], 0, 10) : '';
+						$poDateChange = sddLastPoChange($db, $salescase['salescaseref']);
 						?>
+						<div class="col-md-12 sdd-box" style="margin-top: 10px; border: 2px #424242 solid; padding: 10px">
+							<h4 style="text-align: center; margin-top: 0">PO received date</h4>
+							<p style="text-align: center; margin-bottom: 6px"><strong id="sdd-po-current"><?php echo $poDateValue !== '' ? htmlspecialchars(date('j M Y', strtotime($poDateValue))) : 'Not set'; ?></strong></p>
+							<?php if ($poDateChange) { ?>
+								<p class="sdd-history" style="text-align: center; font-size: 12px; color: #666">Changed from <?php echo htmlspecialchars($poDateChange['old_date'] ?: 'not set'); ?> by <?php echo htmlspecialchars($poDateChange['changed_by']); ?> on <?php echo htmlspecialchars($poDateChange['changed_at']); ?>: <?php echo htmlspecialchars($poDateChange['reason']); ?></p>
+							<?php } ?>
+							<?php if ($salescase['closed'] == 0) { ?>
+								<form class="sdd-form" data-kind="po" data-url="<?php echo htmlspecialchars($RootPath . '/api/updatePoDate.php'); ?>" data-case="<?php echo htmlspecialchars($salescase['salescaseref']); ?>">
+									<label class="col-md-4" style="padding-left: 0">New date<input type="date" name="date" class="form-control" required max="<?php echo sddToday(); ?>" value="<?php echo htmlspecialchars($poDateValue); ?>"></label>
+									<label class="col-md-5">Reason for the change<input type="text" name="reason" class="form-control" required minlength="3" maxlength="500" placeholder="For example: PO received on this date, uploaded later"></label>
+									<div class="col-md-3" style="padding-right: 0"><button type="submit" class="btn btn-success" style="width: 100%; margin-top: 20px">Save PO date</button></div>
+									<p class="sdd-message col-md-12" role="status" style="margin: 6px 0 0; padding: 0"></p>
+								</form>
+							<?php } ?>
+						</div>
 						<?php if ($salescase['closed'] == 0) { ?>
 							<div class="col-md-12" style="margin-top: 10px; border: 2px #424242 solid; padding: 10px">
 								<h4 style="text-align: center;">Add New PO File</h4>
@@ -912,14 +930,34 @@ $canCreateRevision = userHasPermission($db, 'create_quotation_revision');
 
 					if ($salescase['closed'] == 0) {
 
-						echo '<a class="btn col-md-12 btn-warning" 
-								style="margin:5px 0;" 
-								target="_blank" 
+						echo '<a class="btn col-md-12 btn-warning"
+								style="margin:5px 0;"
+								target="_blank"
 								href="' . $RootPath . '/../oc/makeoc.php?ModifyOrderNumber=' . $oc['orderno'] .
 							'&pono=' . $oc['pono'] .
 							'&salescaseref=' . $salescase['salescaseref'] . '"
 								>Edit OC</a>';
 					}
+
+					// OC date: the date this OC (and its PO) counts in sales reports. It can be set earlier for a late-entered OC.
+					$ocDate = sddOcDate($db, $oc['orderno']);
+					$ocDateChange = sddLastOcChange($db, $oc['orderno']);
+					echo '<div class="col-md-12 sdd-box" style="margin-top: 5px; padding: 8px 0 0; border-top: 1px solid #ddd">';
+					echo '<p style="margin-bottom: 4px">OC date: <strong class="sdd-current">' . htmlspecialchars($ocDate ? date('j M Y', strtotime($ocDate)) : 'Not set') . '</strong>'
+						. ' <small style="color: #666">(created ' . htmlspecialchars(date('j M Y', strtotime($oc['orddate']))) . ')</small></p>';
+					if ($ocDateChange) {
+						echo '<p class="sdd-history" style="font-size: 12px; color: #666">Changed from ' . htmlspecialchars($ocDateChange['old_date']) . ' by ' . htmlspecialchars($ocDateChange['changed_by'])
+							. ' on ' . htmlspecialchars($ocDateChange['changed_at']) . ': ' . htmlspecialchars($ocDateChange['reason']) . '</p>';
+					}
+					if ($salescase['closed'] == 0) {
+						echo '<form class="sdd-form" data-kind="oc" data-url="' . htmlspecialchars($RootPath . '/../oc/api/updateOcDate.php') . '" data-case="' . htmlspecialchars($salescase['salescaseref']) . '" data-order="' . (int)$oc['orderno'] . '">'
+							. '<label class="col-md-4" style="padding-left: 0">OC date<input type="date" name="date" class="form-control" required max="' . sddToday() . '" value="' . htmlspecialchars((string)$ocDate) . '"></label>'
+							. '<label class="col-md-5">Reason for the change<input type="text" name="reason" class="form-control" required minlength="3" maxlength="500" placeholder="For example: customer confirmed on this date"></label>'
+							. '<div class="col-md-3" style="padding-right: 0"><button type="submit" class="btn btn-default" style="width: 100%; margin-top: 20px">Save OC date</button></div>'
+							. '<p class="sdd-message col-md-12" role="status" style="margin: 6px 0 0; padding: 0"></p>'
+							. '</form>';
+					}
+					echo '</div>';
 
 					echo '</div>';
 					echo '</section>';
@@ -1488,6 +1526,37 @@ $canCreateRevision = userHasPermission($db, 'create_quotation_revision');
 	<script src="../quotation/assets/vendor/recorderjs/recorder.js"></script>
 	<script src="../quotation/assets/javascripts/theme.js"></script>
 	<script>
+		// PO received date and OC date changes (includes/salesDocumentDates.php has the rules).
+		document.querySelectorAll('.sdd-form').forEach(function (form) {
+			form.addEventListener('submit', function (e) {
+				e.preventDefault();
+				var message = form.querySelector('.sdd-message');
+				var button = form.querySelector('button');
+				var body = new URLSearchParams();
+				body.append('FormID', <?php echo json_encode($_SESSION['FormID']); ?>);
+				body.append('salescaseref', form.dataset.case);
+				body.append(form.dataset.kind === 'oc' ? 'ocdate' : 'podate', form.elements.date.value);
+				body.append('reason', form.elements.reason.value);
+				if (form.dataset.kind === 'oc') body.append('orderno', form.dataset.order);
+				button.disabled = true;
+				message.style.color = '#555';
+				message.textContent = 'Saving…';
+				fetch(form.dataset.url, { method: 'POST', body: body, credentials: 'same-origin' })
+					.then(function (r) { return r.json().catch(function () { throw new Error('The date could not be saved. Refresh the page and try again.'); }); })
+					.then(function (r) {
+						if (r.status !== 'success') throw new Error(r.message || 'The date could not be saved.');
+						message.style.color = '#2e7d32';
+						message.textContent = r.unchanged ? 'That is already the date.' : 'Saved. Reloading…';
+						if (!r.unchanged) window.location.reload();
+					})
+					.catch(function (err) {
+						message.style.color = '#b8382b';
+						message.textContent = err.message;
+					})
+					.then(function () { button.disabled = false; });
+			});
+		});
+
 		$("#createnewoc").on("click", function(e) {
 			e.preventDefault();
 			var rootpath = $('#rootpath').val();
