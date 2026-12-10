@@ -1442,7 +1442,7 @@
 	    		error: function(xhr){
 	    			ref.css("border","2px red solid");
 	    			var r = xhr.responseJSON;
-	    			alert(r && r.message ? r.message : "The OC date could not be saved.");
+	    			alert(r && r.message ? r.message : "The OC date could not be saved. Refresh the page and try again.");
 	    		},
 	    		complete: function(){
 	    			ref.prop("disabled",false);

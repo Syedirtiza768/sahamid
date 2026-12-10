@@ -8,6 +8,11 @@
  */
 
 $PathPrefix = '../../';
+// session.inc escapes every POST value for SQL; these values go through prepared statements.
+$post = $_POST;
+// Not in the scripts table: pass session.inc's page check with token 0 and check
+// saveOC.php's permission below (see sddCanUsePage).
+$PageSecurity = 0;
 include('../../includes/session.inc'); // signs the user in and checks FormID on POST
 require_once __DIR__ . '/../../includes/salesDocumentDates.php';
 
@@ -18,14 +23,19 @@ if (empty($_SESSION['UserID'])) {
 	echo json_encode(['status' => 'error', 'message' => 'Sign in again.']);
 	exit;
 }
-if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['orderno'], $_POST['salescaseref'], $_POST['ocdate'], $_POST['reason'])) {
+if (!sddCanUsePage('saveOC.php')) {
+	http_response_code(403);
+	echo json_encode(['status' => 'error', 'message' => 'Your account cannot edit OCs.']);
+	exit;
+}
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($post['orderno'], $post['salescaseref'], $post['ocdate'], $post['reason'])) {
 	http_response_code(400);
 	echo json_encode(['status' => 'error', 'message' => 'Missing details.']);
 	exit;
 }
 
-$result = sddSetOcDate($db, (int)$_POST['orderno'], trim((string)$_POST['salescaseref']), trim((string)$_POST['ocdate']),
-	(string)$_POST['reason'], $_SESSION['UserID']);
+$result = sddSetOcDate($db, (int)$post['orderno'], trim((string)$post['salescaseref']), trim((string)$post['ocdate']),
+	(string)$post['reason'], $_SESSION['UserID']);
 if (!$result['ok']) {
 	http_response_code(422);
 	echo json_encode(['status' => 'error', 'message' => $result['error']]);

@@ -14,6 +14,18 @@
  * cannot be before the sales case's enquiry date (its opening date when blank).
  */
 
+/**
+ * The OC and PO date APIs are not listed in the scripts table, and the scripts list is
+ * kept in each user's session from sign-in. So they pass session.inc's page check with
+ * token 0, which every security role holds, and then check the token of the page the
+ * change belongs to (saveOC.php for an OC date, salescaseview.php for a PO date).
+ */
+function sddCanUsePage($script) {
+	$tokens = $_SESSION['AllowedPageSecurityTokens'] ?? null;
+	$token = $_SESSION['PageSecurityArray'][$script] ?? null;
+	return is_array($tokens) && $token !== null && in_array($token, $tokens);
+}
+
 function sddTableExists($db, $table) {
 	$res = mysqli_query($db, "SHOW TABLES LIKE '" . mysqli_real_escape_string($db, $table) . "'");
 	return $res && mysqli_num_rows($res) > 0;
