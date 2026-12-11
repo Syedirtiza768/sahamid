@@ -90,9 +90,9 @@
 						<h4 style="margin-top: 25px;">Priority: </h4>
 	      				<select name="" class="input priority">
 	      					<option value="">All</option>
-	      					<option value="high">High</option>
-	      					<option value="medium">Medium</option>
-	      					<option value="low">Low</option>
+	      					<option value="3">3 - Very High</option>
+	      					<option value="2">2 - High</option>
+	      					<option value="1">1 - Normal</option>
 	      				</select>
 						<h4 style="margin-top: 25px;">Quotation: </h4>
 	      				<select name="" class="input quotation">

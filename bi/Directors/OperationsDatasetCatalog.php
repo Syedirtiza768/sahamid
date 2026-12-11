@@ -182,7 +182,7 @@ SQL;
         $caseFrom = <<<'SQL'
 FROM (SELECT salescaseref, COUNT(*) AS case_count, MIN(salescaseindex) AS salescaseindex,
              MIN(commencementdate) AS commencementdate, MIN(debtorno) AS debtorno, MIN(branchcode) AS branchcode,
-             MIN(salesman) AS salesman, MIN(priority) AS priority, MIN(enquiryvalue) AS enquiryvalue, MIN(closed) AS closed
+             MIN(salesman) AS salesman, MAX(priority) AS priority, MIN(enquiryvalue) AS enquiryvalue, MIN(closed) AS closed
       FROM salescase GROUP BY salescaseref) sc
 LEFT JOIN debtorsmaster dm ON dm.debtorno=sc.debtorno
 WHERE sc.closed=0
@@ -192,7 +192,7 @@ SQL;
        CONCAT(sc.debtorno,' · ',COALESCE(NULLIF(dm.name,''),'[Missing customer]')) AS customer,
        CONCAT(sc.debtorno,' / ',COALESCE(NULLIF(sc.branchcode,''),'[Unassigned]')) AS branch,
        COALESCE(NULLIF(sc.salesman,''),'[Unassigned]') AS salesperson,
-       sc.salescaseref AS project, COALESCE(NULLIF(sc.priority,''),'[Unassigned]') AS priority
+       sc.salescaseref AS project, CASE sc.priority WHEN 3 THEN '3 - Very High' WHEN 2 THEN '2 - High' ELSE '1 - Normal' END AS priority
 SQL;
         $caseDimensions = array('customer' => 'Customer', 'branch' => 'Customer branch', 'salesperson' => 'Current case owner', 'project' => 'Sales case', 'priority' => 'Priority');
         $datasets['open_cases'] = array(

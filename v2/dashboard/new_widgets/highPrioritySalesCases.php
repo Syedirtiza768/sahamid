@@ -24,8 +24,8 @@ if (in_array($_SESSION['AccessLevel'], $allowed)) {
 				LEFT OUTER JOIN custbranch ON (salescase.debtorno = custbranch.debtorno 
 												AND salescase.branchcode = custbranch.branchcode)
 				WHERE salescase.closed = 0
-				AND salescase.priority = "high"
-				ORDER BY `salescase`.`salescaseindex` DESC LIMIT 10';
+				AND salescase.priority >= 2
+				ORDER BY salescase.priority DESC, `salescase`.`salescaseindex` DESC LIMIT 10';
 } else {
 
 	$SQL = "SELECT can_access FROM salescase_permissions WHERE user='" . $_SESSION['UserID'] . "'";
@@ -49,8 +49,8 @@ if (in_array($_SESSION['AccessLevel'], $allowed)) {
 				WHERE salescase.closed = 0
 				AND ( salescase.salesman ="' . $_SESSION['UsersRealName'] . '"
 					OR www_users.userid IN ("' . implode('","', $canAccess) . '") )
-				AND salescase.priority = "high"
-				ORDER BY `salescase`.`salescaseindex` DESC LIMIT 10';
+				AND salescase.priority >= 2
+				ORDER BY salescase.priority DESC, `salescase`.`salescaseindex` DESC LIMIT 10';
 }
 
 $topSalescases = (mysqli_query($db, $SQL));
@@ -89,7 +89,7 @@ $topSalescases = (mysqli_query($db, $SQL));
 								<tbody>
 									<tr>
 										<td style="font-size:10px; padding:1px"><?php echo ($salescase['salescaseindex']); ?></td>
-										<td style="font-size:10px; padding:1px"><?php echo ($salescase['salescaseref']); ?></td>
+										<td style="font-size:10px; padding:1px"><?php echo ($salescase['salescaseref']); ?> <?php echo ($salescase['priority'] == 3) ? '(Very High)' : '(High)'; ?></td>
 										<td><?php echo (date('Y-m-d', strtotime($salescase['commencementdate']))); ?></td>
 										<td style="font-size:10px; padding:1px"><?php echo ($salescase['client']); ?></td>
 										<td style="font-size:10px; padding:1px"><?php echo ($salescase['salesman']); ?></td>

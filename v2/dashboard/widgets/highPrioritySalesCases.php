@@ -24,8 +24,8 @@ include_once __DIR__ . '/../../../db_config.php';
 				LEFT OUTER JOIN custbranch ON (salescase.debtorno = custbranch.debtorno 
 												AND salescase.branchcode = custbranch.branchcode)
 				WHERE salescase.closed = 0
-				AND salescase.priority = "high"
-				ORDER BY `salescase`.`salescaseindex` DESC LIMIT 10';	
+				AND salescase.priority >= 2
+				ORDER BY salescase.priority DESC, `salescase`.`salescaseindex` DESC LIMIT 10';	
 
 	}else{
 
@@ -50,8 +50,8 @@ include_once __DIR__ . '/../../../db_config.php';
 				WHERE salescase.closed = 0
 				AND ( salescase.salesman ="'.$_SESSION['UsersRealName'].'"
 					OR www_users.userid IN ("'.implode('","', $canAccess).'") )
-				AND salescase.priority = "high"
-				ORDER BY `salescase`.`salescaseindex` DESC LIMIT 10';	
+				AND salescase.priority >= 2
+				ORDER BY salescase.priority DESC, `salescase`.`salescaseindex` DESC LIMIT 10';	
 
 	}
 
@@ -91,7 +91,7 @@ include_once __DIR__ . '/../../../db_config.php';
 			<?php foreach($topSalescases as $salescase){ ?>
 			<tr>
 				<td style="font-size:14px"><?php echo ($salescase['salescaseindex']); ?></td>
-				<td style="font-size:14px"><?php echo ($salescase['salescaseref']); ?></td>
+				<td style="font-size:14px"><?php echo ($salescase['salescaseref']); ?> <?php echo ($salescase['priority'] == 3) ? '(Very High)' : '(High)'; ?></td>
 				<td><?php echo (date('Y-m-d',strtotime($salescase['commencementdate']))); ?></td>
 				<td style="font-size:14px"><?php echo ($salescase['client']); ?></td>
 				<td style="font-size:14px"><?php echo ($salescase['salesman']); ?></td>

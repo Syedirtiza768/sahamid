@@ -5,6 +5,7 @@ include('misc.php');
 include('../includes/session.inc');
 include('../includes/CountriesArray.php');
 require_once __DIR__ . '/../includes/salesDocumentDates.php';
+require_once __DIR__ . '/../includes/SalescasePriority.php';
 
 $salescase['salescaseref'] = $_GET['salescaseref'];
 
@@ -324,21 +325,13 @@ $canCreateRevision = userHasPermission($db, 'create_quotation_revision');
 			</h2>
 			<?php
 
-			if ($salescase['closed'] == 0 && $salescase['priority'] != "medium") {
-				echo '<p class="';
-				echo (($salescase['priority'] == "high") ? 'btn-danger' : 'btn-info');
-				echo '" style="text-align: center; margin-bottom:0px; padding:10px">';
-				echo 'Priority: ' . $salescase['priority'];
+			if ($salescase['closed'] == 0) {
+				$priorityValue = salescasePriorityValue($salescase['priority']);
+				$showPriority = ($priorityValue >= 2 || $salescase['priority_added'] == "1");
+				echo '<p id="salescase_priority_banner" class="' . salescasePriorityClass($priorityValue) . '" style="text-align: center; margin-bottom:0px; padding:10px;' . ($showPriority ? '' : ' display:none;') . '">';
+				echo 'Priority: <span class="priority-label">' . $priorityValue . ' - ' . htmlspecialchars(salescasePriorityLabel($priorityValue)) . '</span>';
 				echo '<br/>';
-				echo 'Updated By: ' . $salescase['priority_updated_by'];
-				echo '</p>';
-			}
-
-			if ($salescase['closed'] == 0 && $salescase['priority'] == "medium" && $salescase['priority_added'] == "1") {
-				echo '<p class="btn-warning" style="text-align: center; margin-bottcontinuewom:0px; padding:10px">';
-				echo 'Priority: ' . $salescase['priority'];
-				echo '<br/>';
-				echo 'Updated By: ' . $salescase['priority_updated_by'];
+				echo 'Updated By: <span class="priority-by">' . htmlspecialchars($salescase['priority_updated_by']) . '</span>';
 				echo '</p>';
 			}
 
@@ -379,14 +372,14 @@ $canCreateRevision = userHasPermission($db, 'create_quotation_revision');
 					<div class="col-md-12">
 						<div class="col-md-6">
 							<?php
-							if (in_array($_SESSION['AccessLevel'], [8, 10]) && $salescase['closed'] == 0) {
+							if (salescaseCanSetPriority() && $salescase['closed'] == 0) {
 							?>
 								<h3>Priority</h3>
 								<h5>
 									<select id="salescase_priority">
-										<option value="high">High</option>
-										<option value="medium">Medium</option>
-										<option value="low">Low</option>
+										<?php foreach (salescasePriorityLevels() as $level => $label) { ?>
+										<option value="<?php echo $level; ?>"><?php echo $level . ' - ' . $label; ?></option>
+										<?php } ?>
 									</select>
 								</h5>
 							<?php }
@@ -1764,7 +1757,7 @@ $canCreateRevision = userHasPermission($db, 'create_quotation_revision');
 		lookup['saleslogbutton'] = "#salescaselog";
 		lookup['ogpbutton'] = "#ogptab";
 		$(document).ready(function() {
-			$("#salescase_priority").val('<?php echo $salescase['priority'] ?>');
+			$("#salescase_priority").val('<?php echo salescasePriorityValue($salescase['priority']); ?>');
 		});
 
 		$("#salescase_priority").on("change", function() {
@@ -1777,8 +1770,15 @@ $canCreateRevision = userHasPermission($db, 'create_quotation_revision');
 				res = JSON.parse(res);
 				if (res.status == "success") {
 					ref.css("border", "2px green solid");
+					let banner = $("#salescase_priority_banner");
+					banner.removeClass("btn-info btn-warning btn-danger")
+						.addClass(res.priority == 3 ? "btn-danger" : (res.priority == 2 ? "btn-warning" : "btn-info"))
+						.show();
+					banner.find(".priority-label").text(res.priority + " - " + res.label);
+					banner.find(".priority-by").text(res.updated_by);
 				} else {
 					ref.css("border", "2px red solid");
+					if (res.message) alert(res.message);
 				}
 
 			});

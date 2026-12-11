@@ -4,6 +4,7 @@
 
   	include('../includes/session.inc');
 	include('../includes/SQL_CommonFunctions.inc');
+	include('../includes/SalescasePriority.php');
 
 	$SQL = "SELECT salescase_watchlist.salescaseref,
 				salescase_watchlist.review_on,
@@ -57,11 +58,8 @@
 
 					$item['status'] = (($item['salescase_closed'] == 0) ? 'Open':'Closed');
 					
-					if($item['salescase_priority'] == "high"){
-						$item['color'] = 'btn-danger';
-					}else if($item['salescase_priority'] == "low"){
-						$item['color'] = 'btn-info';
-					}
+					$item['color'] = (salescasePriorityValue($item['salescase_priority']) >= 2)
+						? salescasePriorityClass($item['salescase_priority']) : '';
 
 					return $item;
 

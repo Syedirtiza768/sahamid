@@ -183,11 +183,11 @@
 		$d['dba'] 			= $row['dba'];	 
 		$d['wl'] 			= (in_array($row['salescaseref'], $salesCaseWatchlist));
 		
+		$d['priority'] 		= (int) $row['priority'];	// 1 Normal, 2 High, 3 Very High
 		$data[] = $d;
 
 		$d['loc'] 			= $row['defaultlocation'];	 
 		$d['pub'] 			= $row['priority_updated_by'];	 
-		$d['priority'] 		= $row['priority'];	 
 
 		$toFilter[] = $d;
 		

@@ -154,9 +154,9 @@
 	      				<h5 style="margin-top: 15px;">Priority: </h5>
 	      				<select name="" class="input priority">
 	      					<option value="">All</option>
-	      					<option value="high">High</option>
-	      					<option value="medium">Medium</option>
-	      					<option value="low">Low</option>
+	      					<option value="3">3 - Very High</option>
+	      					<option value="2">2 - High</option>
+	      					<option value="1">1 - Normal</option>
 	      				</select>
 	      			</div>
 	      			<div class="col-md-2">

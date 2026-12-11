@@ -18,6 +18,12 @@ var datatableInit = function() {
 		    	className: "fit no-wrap", 
 		    	"render": function ( data, type, row ) {
 		    		let html = "<div class='tooltip'>"+data;
+		    		// Priority: 1 Normal, 2 High, 3 Very High
+		    		if(type === "display" && row['priority'] >= 2){
+		    			html += (row['priority'] == 3)
+		    				? " <span class='label label-danger'>Very High</span>"
+		    				: " <span class='label label-warning'>High</span>";
+		    		}
 		    		html += "<span class='tooltiptext'>";
 		    		html += "<table style='width:100%' class='table'>";
 		    		html += "<tr>";

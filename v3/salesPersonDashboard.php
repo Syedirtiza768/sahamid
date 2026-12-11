@@ -80,8 +80,8 @@
 			WHERE salescase.closed = 0
 			AND ( salescase.salesman ="'.$_SESSION['UsersRealName'].'"
 				OR www_users.userid IN ("'.implode('","', $canAccess).'") )
-			AND salescase.priority = "high"
-			ORDER BY `salescase`.`salescaseindex` DESC LIMIT 10';	
+			AND salescase.priority >= 2
+			ORDER BY salescase.priority DESC, `salescase`.`salescaseindex` DESC LIMIT 10';	
 
 	$topSalescases = (mysqli_query($db, $SQL));
 	
@@ -194,7 +194,7 @@
 						<?php foreach($topSalescases as $salescase){ ?>
 						<tr>
 							<td style="font-size:14px"><?php ec($salescase['salescaseindex']); ?></td>
-							<td style="font-size:14px"><?php ec($salescase['salescaseref']); ?></td>
+							<td style="font-size:14px"><?php ec($salescase['salescaseref']); ?> <?php echo ($salescase['priority'] == 3) ? '(Very High)' : '(High)'; ?></td>
 							<td><?php ec(date('Y-m-d',strtotime($salescase['commencementdate']))); ?></td>
 							<td style="font-size:14px"><?php ec($salescase['client']); ?></td>
 							<td style="font-size:14px"><?php ec($salescase['salesman']); ?></td>
