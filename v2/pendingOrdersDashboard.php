@@ -193,7 +193,7 @@ include_once('../v3/includes/sidebar.php');
 			</div>
 		</div>
 
-		<div class="sp-filter-card po-filter-card">
+		<div class="sp-filter-card po-filter-card" data-uk-filters="Filters">
 			<div class="po-period">
 				<div><label for="p-range">OC date</label>
 					<select id="p-range" class="form-control">

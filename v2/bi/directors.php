@@ -68,7 +68,7 @@ include_once(dirname(__DIR__) . '/includes/sidebar.php');
 
         <section id="dirExplore" role="tabpanel" aria-labelledby="dirTab-explore" hidden>
             <div class="dir-section-heading"><div><div class="dir-eyebrow">FROM THE NUMBER TO THE RECORD</div><h2 id="dirExploreTitle">Investigate performance</h2><p id="dirExploreSubtitle">Choose a measure to explore its movements, concentrations and source records.</p></div><button type="button" id="dirBack" class="dir-button">← Executive overview</button></div>
-            <div class="dir-panel dir-explore-controls uk-skin-card">
+            <div class="dir-panel dir-explore-controls uk-skin-card" data-uk-filters="Investigation filters" data-uk-chips="#dirApplied" data-uk-filters-open="1">
                 <label>Business measure<select id="dirDataset"><option value="">Choose a measure</option></select></label>
                 <label>Break down by<select id="dirGroup"><option value="">Choose a dimension</option></select></label>
                 <label>Find records<input id="dirSearch" type="search" maxlength="100" placeholder="Reference or description"></label>

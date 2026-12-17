@@ -737,6 +737,66 @@
 		});
 	}
 
+	/* ------------------------------------------------------------ collapsible filter panels */
+	/**
+	 * Any element marked data-uk-filters="Title" gets a header bar that folds the panel away.
+	 * - The applied-filter chips (.uk-applied) stay visible, inside or right after the panel,
+	 *   and the header counts the filters that are set (chips with a remove button).
+	 * - The open/folded state is remembered per page (localStorage); phones start folded.
+	 * - data-uk-filters-open="1" keeps a page open by default even on phones.
+	 */
+	function filterKey(panel) { return 'uk-filters:' + (panel.getAttribute('data-uk-filters-key') || location.pathname); }
+	function chipsFor(panel) {
+		var sel = panel.getAttribute('data-uk-chips');
+		if (sel) { return document.querySelector(sel); }
+		var inside = panel.querySelector('.uk-applied');
+		if (inside) { return inside; }
+		var n = panel.nextElementSibling;
+		return n && n.classList.contains('uk-applied') ? n : null;
+	}
+	function updateFilterHead(panel) {
+		var head = panel.querySelector(':scope > .uk-filters-head');
+		if (!head) { return; }
+		var chips = chipsFor(panel), set = chips ? chips.querySelectorAll('.uk-chip button').length : 0;
+		var count = head.querySelector('.uk-filters-count');
+		count.textContent = set ? set + ' set' : '';
+		count.hidden = !set;
+		var open = !panel.classList.contains('uk-collapsed');
+		var btn = head.querySelector('.uk-filters-toggle');
+		btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+		btn.querySelector('.uk-filters-action').textContent = open ? 'Hide filters' : 'Show filters';
+	}
+	function setFiltersOpen(panel, open, remember) {
+		panel.classList.toggle('uk-collapsed', !open);
+		updateFilterHead(panel);
+		if (remember) { try { localStorage.setItem(filterKey(panel), open ? 'open' : 'closed'); } catch (e) {} }
+		// Charts next to the panel move; let them refit.
+		if (window.Highcharts) { setTimeout(function () { (window.Highcharts.charts || []).forEach(function (c) { if (c && c.renderTo && c.renderTo.offsetParent) { try { c.reflow(); } catch (e) {} } }); }, 60); }
+	}
+	function enhanceFilters(root) {
+		Array.prototype.forEach.call((root || document).querySelectorAll('[data-uk-filters]'), function (panel) {
+			if (panel.__ukFilters) { return; }
+			panel.__ukFilters = true;
+			if (!panel.id) { panel.id = 'uk-filters-' + Math.random().toString(36).slice(2, 8); }
+			panel.classList.add('uk-filters');
+			var head = document.createElement('div');
+			head.className = 'uk-filters-head';
+			head.innerHTML = '<button type="button" class="uk-filters-toggle" aria-controls="' + panel.id + '">' +
+				'<span class="uk-filters-title"><i class="fa fa-filter" aria-hidden="true"></i> ' + esc(panel.getAttribute('data-uk-filters') || 'Filters') + '</span>' +
+				'<span class="uk-filters-count" hidden></span>' +
+				'<span class="uk-filters-action">Hide filters</span><i class="fa fa-chevron-up uk-filters-chev" aria-hidden="true"></i></button>';
+			panel.insertBefore(head, panel.firstChild);
+			head.querySelector('button').addEventListener('click', function () { setFiltersOpen(panel, panel.classList.contains('uk-collapsed'), true); });
+			var saved = null;
+			try { saved = localStorage.getItem(filterKey(panel)); } catch (e) {}
+			var open = saved ? saved === 'open' : !(window.innerWidth < 768 && panel.getAttribute('data-uk-filters-open') !== '1');
+			setFiltersOpen(panel, open, false);
+			// Keep the count in step with the chips the page redraws.
+			var chips = chipsFor(panel);
+			if (chips && window.MutationObserver) { new MutationObserver(function () { updateFilterHead(panel); }).observe(chips, { childList: true, subtree: true }); }
+		});
+	}
+
 	/* ------------------------------------------------------------ wiring */
 	function hookHighcharts() {
 		var H = window.Highcharts;
@@ -772,7 +832,7 @@
 		if (!window.MutationObserver) { return; }
 		new MutationObserver(function () {
 			clearTimeout(scanTimer);
-			scanTimer = setTimeout(function () { scanTables(); hookHighcharts(); }, 120);
+			scanTimer = setTimeout(function () { scanTables(); hookHighcharts(); enhanceFilters(); }, 120);
 		}).observe(document.body, { childList: true, subtree: true });
 	}
 
@@ -792,6 +852,8 @@
 		sliceDrawer: sliceDrawer,
 		/** Hover layout for charts a page draws itself: UIKit.tipTable(header, [[label, value, share, color]], { total, note }). */
 		tipTable: tipTable,
+		/** Folds a filter panel marked data-uk-filters: UIKit.filtersOpen(panel, true|false). */
+		filtersOpen: function (panel, open) { enhanceFilters(); setFiltersOpen(panel, open, true); },
 		ensure3d: ensure3d,
 		refresh: function () { hookHighcharts(); scanTables(); },
 		stamp: stamp
@@ -799,8 +861,9 @@
 
 	hookHighcharts();
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', function () { hookHighcharts(); scanTables(); watch(); });
+		document.addEventListener('DOMContentLoaded', function () { hookHighcharts(); scanTables(); enhanceFilters(); watch(); });
 	} else {
+		enhanceFilters();
 		watch();
 	}
 })(window, document);

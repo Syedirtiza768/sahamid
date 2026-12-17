@@ -111,7 +111,7 @@ include_once('includes/sidebar.php');
 	<section class="content">
 		<div class="sp-filter-card">
 			<form id="sp-filter-form">
-				<div class="sp-filter-grid">
+				<div class="sp-filter-grid" data-uk-filters="Filters" data-uk-chips="#sp-applied">
 					<div class="sp-filter-period">
 						<strong>Reporting period</strong>
 						<div class="sp-date-pair">

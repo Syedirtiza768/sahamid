@@ -125,6 +125,25 @@ body.uk-has-expanded { overflow: hidden; }
 .uk-empty { text-align: center; color: var(--uk-muted); padding: 28px 10px; font-size: 13px; }
 .uk-toast { position: fixed; right: 18px; bottom: 18px; z-index: 1060; background: var(--uk-navy, #183a5c); color: #fff; padding: 9px 14px; border-radius: 6px; font-size: 13px; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); }
 
+/* ---------------------------------------------------------------- collapsible filter panels */
+.uk-filters-head { flex: 0 0 100%; grid-column: 1 / -1; width: 100%; margin: -2px 0 10px; }
+.uk-filters-toggle { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-bottom: 1px solid #e1e7ee; background: transparent; padding: 2px 2px 8px; cursor: pointer; text-align: left; font-family: inherit; color: #183a5c; }
+.uk-filters-toggle:hover .uk-filters-action, .uk-filters-toggle:focus .uk-filters-action { text-decoration: underline; }
+.uk-filters-toggle:focus { outline: 2px solid #9cc3ea; outline-offset: 2px; }
+.uk-filters-title { font-size: 13px; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; color: #183a5c; }
+.uk-filters-title .fa { color: #1a68b2; margin-right: 4px; }
+.uk-filters-count { background: #1a68b2; color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 11px; font-weight: 600; }
+.uk-filters-count[hidden] { display: none; }
+.uk-filters-action { margin-left: auto; font-size: 12.5px; font-weight: 600; color: #1a68b2; }
+.uk-filters-chev { color: #1a68b2; font-size: 11px; transition: transform .15s; }
+.uk-filters.uk-collapsed .uk-filters-chev { transform: rotate(180deg); }
+.uk-filters.uk-collapsed .uk-filters-head { margin-bottom: 0; }
+.uk-filters.uk-collapsed .uk-filters-toggle { border-bottom: 0; padding-bottom: 2px; }
+/* Folded: everything but the header and the applied-filter chips is hidden. */
+.uk-filters.uk-collapsed > :not(.uk-filters-head):not(.uk-applied) { display: none !important; }
+.uk-filters.uk-collapsed > .uk-applied { margin-top: 8px; }
+@media print { .uk-filters-head { display: none !important; } .uk-filters.uk-collapsed > * { display: revert !important; } }
+
 /* ---------------------------------------------------------------- hover tooltips as tables */
 .uk-tip { padding: 7px 9px 6px; font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif; font-size: 12px; color: #1b2a3a; min-width: 150px; white-space: normal; }
 .uk-tip-head { font-weight: 700; color: #183a5c; padding-bottom: 5px; margin-bottom: 4px; border-bottom: 2px solid #1a68b2; white-space: nowrap; }

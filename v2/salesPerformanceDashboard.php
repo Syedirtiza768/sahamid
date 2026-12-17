@@ -205,7 +205,7 @@ include_once('../v3/includes/sidebar.php');
 			</div>
 		</div>
 
-		<div class="sp-filter-card sd-filter-card">
+		<div class="sp-filter-card sd-filter-card" data-uk-filters="Filters" data-uk-chips="#sd-applied">
 			<div class="sd-filters">
 				<div><label for="f-range">Period</label>
 					<select id="f-range" class="form-control"><?php foreach (['mtd' => 'This month', 'qtd' => 'This quarter', 'ytd' => 'This year', 'custom' => 'Custom dates'] as $key => $label) { ?>

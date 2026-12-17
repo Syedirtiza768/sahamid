@@ -597,7 +597,7 @@ $calcCharts = [
 			</div>
 
 			<div class="sd-panel">
-				<div class="sd-filters">
+				<div class="sd-filters" data-uk-filters="Filters" data-uk-chips="#sdApplied">
 					<div class="sd-filter">
 						<label>Type:</label>
 						<select id="fType" <?php echo $isAdmin ? '' : 'disabled'; ?>>

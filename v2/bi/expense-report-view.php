@@ -11,7 +11,7 @@
         </div>
     </div>
 
-    <form id="expenseFilters" class="expense-filter-panel">
+    <form id="expenseFilters" class="expense-filter-panel" data-uk-filters="Filters" data-uk-chips="#expenseApplied">
         <div class="expense-filter-toolbar">
             <div class="expense-filter-primary">
                 <div class="expense-filter-field expense-date-field">

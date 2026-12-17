@@ -155,7 +155,7 @@ include_once('../v3/includes/sidebar.php');
 	<section class="content">
 		<div class="sp-filter-card sx-filters">
 			<form id="sx-filters" autocomplete="off">
-				<div class="sp-filter-grid">
+				<div class="sp-filter-grid" data-uk-filters="Filters" data-uk-chips="#sx-applied">
 					<div class="sp-filter-select">
 						<label for="sx-range">Period</label>
 						<select id="sx-range" class="form-control">
