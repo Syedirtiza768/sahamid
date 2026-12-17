@@ -264,18 +264,22 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 
 	if ($chartsOnly) return ['rows' => $rows, 'people' => array_map(function ($name) { return [(string)$name]; }, array_keys($people)), 'errors' => $errors];
 
-	/* ------------------------------------------------------------ brand split and customers (dashboard) */
-	$brands = null;
+	/* ------------------------------------------------------------ brand split, customers, pending DC (dashboard) */
+	$brandMix = null;
 	$customers = null;
+	$pendingDc = null;
 	if ($dashboardRules) {
-		$quoteNos = [];
+		$keysByKind = ['q' => [], 'po' => [], 'dc' => [], 'inv' => []];
 		$caseRefs = [];
 		foreach ($rows as $r) {
-			if ($r[2] === 'q' || $r[2] === 'rq') $quoteNos[(int)preg_replace('/#.*$/', '', $r[5])] = true;
+			if ($r[2] === 'q' || $r[2] === 'rq') $keysByKind['q'][(int)preg_replace('/#.*$/', '', $r[5])] = true;
+			elseif (isset($keysByKind[$r[2]])) $keysByKind[$r[2]][(int)$r[5]] = true; // po = OC, dc = DC, inv = invoice number
 			if ($r[2] !== 'enq' && $r[2] !== 'fu' && $r[6] !== '') $caseRefs[$r[6]] = true;
 		}
-		$brands = sdBrandMix($db, array_keys($quoteNos), $errors);
+		$brandMix = [];
+		foreach ($keysByKind as $kind => $keys) $brandMix[$kind] = sdBrandMix($db, array_keys($keys), $errors, $kind);
 		$customers = sdCaseCustomers($db, array_keys($caseRefs), $errors);
+		$pendingDc = sdPendingDc($db, $errors);
 	}
 
 	/* ------------------------------------------------------------ teams */
@@ -337,31 +341,66 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 		'adjustments' => $adjustments,
 		'notes' => $notes,
 		'errors' => $errors,
-		'brands' => $brands,
+		'brandMix' => $brandMix,
 		'customers' => $customers,
+		'pendingDc' => $pendingDc,
 	];
 }
 
 /**
- * Each quotation's first-option line value split by brand (stockmaster.brand -> manufacturers, the brand the
- * Brandwise Sales Director report uses), sent as shares of the quotation's line total. The page multiplies a
- * quotation's dashboard value (valuation filter, exclusions) by these shares, so the brands add up to the
- * quotation value. A quick quotation has no item lines, so it has no split.
- * Returns ['names' => [id => name], 'mix' => [orderno => [brandId, share, brandId, share, ...]]]; brand 0 = none.
+ * Pending DC value: order lines still waiting for delivery today, by the Pending Orders Dashboard's rule
+ * (open sales cases, OC quantity less DC quantity, valued at the OC price), so the two agree line for line.
+ * It is a figure as of today, so the dashboard's period does not limit it. Rows, in this order:
+ * [case, customer, brand, team, salesperson, stockid, description, pending qty, value, PO date, age in days].
  */
-function sdBrandMix($db, array $orderNos, array &$errors) {
+function sdPendingDc($db, array &$errors) {
+	$pending = poCompute($db, false);
+	foreach ($pending['errors'] as $e) $errors[] = $e;
+	$rows = [];
+	foreach ($pending['rows'] as $r) {
+		$rows[] = [$r[0], $r[7], $r[3], $r[10], $r[9], $r[4], $r[6], $r[14], $r[16], $r[1], $r[2]];
+	}
+	return ['rows' => $rows, 'asOf' => date('Y-m-d')];
+}
+
+/**
+ * A document's first-option line value split by brand (stockmaster.brand -> manufacturers, the brand the
+ * Brandwise Sales Director report uses), sent as shares of the document's line total. The page multiplies the
+ * document's dashboard value (valuation filter, exclusions) by these shares, so the brands add up to its value.
+ * $kind says which document: 'q' quotation (salesorders), 'po' OC (ocdetails), 'dc' DC (dcdetails), 'inv' invoice
+ * (invoicedetails, by invoice number; its lines carry no options). A document with no item lines has no split.
+ * Returns ['names' => [id => name], 'mix' => [docNo => [brandId, share, brandId, share, ...]]]; brand 0 = none.
+ */
+function sdBrandMix($db, array $orderNos, array &$errors, $kind = 'q') {
+	$value = "CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8))) * CAST(d.quantity AS DECIMAL(24,6))";
+	$byKind = [
+		'q' => "SELECT d.orderno o, COALESCE(sm.brand, 0) b, SUM($value * CAST(op.quantity AS DECIMAL(24,6))) v
+			FROM salesorderdetails d
+			INNER JOIN salesorderoptions op ON op.orderno = d.orderno AND op.lineno = d.orderlineno AND op.optionno = 0
+			LEFT JOIN stockmaster sm ON sm.stockid = d.stkcode
+			WHERE d.lineoptionno = 0 AND d.orderno IN (%s) GROUP BY d.orderno, COALESCE(sm.brand, 0)",
+		'po' => "SELECT d.orderno o, COALESCE(sm.brand, 0) b, SUM($value * CAST(op.quantity AS DECIMAL(24,6))) v
+			FROM ocdetails d
+			INNER JOIN ocoptions op ON op.orderno = d.orderno AND op.lineno = d.orderlineno AND op.optionno = 0
+			LEFT JOIN stockmaster sm ON sm.stockid = d.stkcode
+			WHERE d.lineoptionno = 0 AND d.orderno IN (%s) GROUP BY d.orderno, COALESCE(sm.brand, 0)",
+		'dc' => "SELECT d.orderno o, COALESCE(sm.brand, 0) b, SUM($value * CAST(op.quantity AS DECIMAL(24,6))) v
+			FROM dcdetails d
+			INNER JOIN dcoptions op ON op.orderno = d.orderno AND op.lineno = d.orderlineno AND op.optionno = 0 AND op.dispatchid = d.dispatchid
+			LEFT JOIN stockmaster sm ON sm.stockid = d.stkcode
+			WHERE d.lineoptionno = 0 AND d.orderno IN (%s) GROUP BY d.orderno, COALESCE(sm.brand, 0)",
+		'inv' => "SELECT d.invoiceno o, COALESCE(sm.brand, 0) b, SUM($value) v
+			FROM invoicedetails d
+			LEFT JOIN stockmaster sm ON sm.stockid = d.stkcode
+			WHERE d.lineoptionno = 0 AND d.invoiceno IN (%s) GROUP BY d.invoiceno, COALESCE(sm.brand, 0)",
+	];
+	$label = ['q' => 'Quotation value by brand', 'po' => 'PO value by brand', 'dc' => 'DC value by brand', 'inv' => 'Invoice value by brand'][$kind] ?? 'Value by brand';
 	$mix = [];
 	$used = [];
 	$orderNos = array_values(array_filter(array_map('intval', $orderNos)));
 	foreach (array_chunk($orderNos, 1000) as $chunk) {
 		$byOrder = [];
-		foreach (poRows($db, "SELECT d.orderno o, COALESCE(sm.brand, 0) b,
-				SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(op.quantity AS DECIMAL(24,6))) v
-			FROM salesorderdetails d
-			INNER JOIN salesorderoptions op ON op.orderno = d.orderno AND op.lineno = d.orderlineno AND op.optionno = 0
-			LEFT JOIN stockmaster sm ON sm.stockid = d.stkcode
-			WHERE d.lineoptionno = 0 AND d.orderno IN (" . implode(',', $chunk) . ")
-			GROUP BY d.orderno, COALESCE(sm.brand, 0)", 'Quotation value by brand', $errors) as $r) {
+		foreach (poRows($db, sprintf($byKind[$kind], implode(',', $chunk)), $label, $errors) as $r) {
 			if ((float)$r['v'] > 0) $byOrder[(int)$r['o']][(int)$r['b']] = (float)$r['v'];
 		}
 		foreach ($byOrder as $o => $parts) {
