@@ -82,6 +82,14 @@ if (isset($_GET['data']) || $isDrilldown) {
 
 include_once('../v3/includes/header.php');
 include_once('../v3/includes/sidebar.php');
+
+/** A folding section (shared kit .uk-fold): its title and summary show; the detail opens on demand. */
+function sdFoldOpen($key, $title, $open = false, $titleId = '') {
+	echo '<section class="uk-fold" data-uk-fold="' . $key . '"' . ($open ? ' data-uk-fold-open="1"' : '') . '>'
+		. '<button type="button" class="uk-fold-head"><span class="uk-fold-title"' . ($titleId ? ' id="' . $titleId . '"' : '') . '>' . $title . '</span>'
+		. '<span class="uk-fold-sum" id="' . $key . '-sum"></span></button><div class="uk-fold-body">';
+}
+function sdFoldClose() { echo '</div></section>'; }
 ?>
 <link rel="stylesheet" href="<?php echo $NewRootPath; ?>v3/assets/salesPerformanceReport.css">
 <?php include __DIR__ . '/includes/uiKit.php'; ?>
@@ -173,15 +181,56 @@ include_once('../v3/includes/sidebar.php');
 	.sd-empty { color: var(--sd-muted); text-align: center; padding: 26px 10px; font-size: 13px; }
 	.sd-foot { font-size: 11.5px; color: var(--sd-muted); margin: 4px 2px 24px; }
 
+	/* Overview: four headline figures; selecting one opens only its detail panel. */
+	.sd-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 8px; }
+	.sd-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; min-width: 0; text-align: left; font-family: inherit; cursor: pointer;
+		background: #fff; border: 1px solid var(--sd-line); border-bottom: 4px solid var(--c); border-radius: 12px; padding: 14px 16px 11px; box-shadow: 0 2px 8px rgba(20,40,60,.04); transition: box-shadow .15s; }
+	.sd-tile:hover { box-shadow: 0 6px 18px rgba(20,40,60,.11); }
+	.sd-tile:focus-visible { outline: 2px solid #9cc3ea; outline-offset: 2px; }
+	.sd-tile-label { font-size: 11.5px; font-weight: 700; color: var(--sd-ink-2); text-transform: uppercase; letter-spacing: .4px; }
+	.sd-tile-value { font-size: 27px; font-weight: 700; color: var(--sd-ink); line-height: 1.2; margin-top: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.sd-tile-sub { font-size: 12px; color: var(--sd-muted); margin-top: 2px; flex: 1; }
+	.sd-tile-more { margin-top: 10px; font-size: 12px; font-weight: 700; color: var(--c); }
+	.sd-tile-more .fa { font-size: 10px; margin-left: 2px; transition: transform .15s; }
+	.sd-tile.sd-tile-on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 6px 18px rgba(20,40,60,.11); }
+	.sd-tile.sd-tile-on .sd-tile-more .fa { transform: rotate(180deg); }
+	.sd-tile.sd-tile-on::after { content: ''; position: absolute; left: 50%; bottom: -17px; margin-left: -9px; border: 9px solid transparent; border-top-color: var(--c); }
+	.sd-ov-line { font-size: 13px; color: var(--sd-ink-2); margin: 6px 2px 8px; }
+	.sd-ov-line:empty { display: none; }
+	.sd-ov-hint { font-size: 12.5px; color: var(--sd-muted); margin: 6px 2px 16px; }
+	.sd-ov-hint[hidden] { display: none; }
+	.sd-ov-panel { background: var(--sd-bg); border: 1px solid var(--sd-line); border-top: 4px solid var(--c); border-radius: 12px; padding: 12px 14px 4px; margin: 14px 0 18px; }
+	.sd-ov-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 12px; }
+	.sd-ov-titles { flex: 1 1 280px; min-width: 0; }
+	.sd-ov-head h2 { margin: 0; font-size: 18px; font-weight: 700; color: var(--sd-ink); }
+	.sd-ov-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--sd-ink-2); }
+	.sd-ov-tools > div { display: flex; align-items: center; gap: 6px; }
+	.sd-ov-tools label { margin: 0; font-size: 12px; font-weight: 600; color: var(--sd-ink-2); white-space: nowrap; }
+	.sd-ov-tools select { height: 30px; padding: 3px 8px; font-size: 12.5px; width: auto; min-width: 0 !important; }
+	.sd-ov-close { flex: 0 0 auto; width: 32px; height: 32px; border: 1px solid #cdd6df; border-radius: 8px; background: #fff; color: var(--sd-ink-2); font-size: 20px; line-height: 1; cursor: pointer; }
+	.sd-ov-close:hover { color: var(--sd-ink); border-color: #9fb0c1; }
+	.sd-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-bottom: 10px; }
+	.sd-slot.sd-slot-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.sd-slot:empty { display: none; }
+	.sd-records-host .sr-drill { margin: 4px 0 12px; }
+	.sd-docs-more { margin: 2px 0 10px; }
+	.sd-fine { font-size: 12px; color: var(--sd-muted); margin: 6px 0 10px; }
+	#sd-app.sd-printing .sd-ov-panel[hidden], #sd-app.sd-printing .uk-fold-body[hidden] { display: block !important; }
+
 	@media (max-width: 1280px) { .sd-filters { grid-template-columns: 150px 120px 1fr 1fr; } .sd-filters > :last-child { grid-column: 1 / -1; } }
+	@media (max-width: 1100px) { .sd-tile-value { font-size: 23px; } }
 	@media (max-width: 991px) {
-		.sd-kpis, .sd-kpis.sd-kpis-4, .sd-kpis.sd-kpis-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.sd-kpis, .sd-kpis.sd-kpis-4, .sd-kpis.sd-kpis-5, .sd-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.sd-slot.sd-slot-2 { grid-template-columns: minmax(0, 1fr); }
+		.sd-tile.sd-tile-on::after { display: none; }
 		.sd-grid-3, .sd-grid-2 { grid-template-columns: 1fr; }
 		.sd-filters { grid-template-columns: 1fr 1fr; } .sd-filters > div:nth-child(n+3) { grid-column: 1 / -1; }
 	}
-	@media (max-width: 520px) { .sd-kpis, .sd-kpis.sd-kpis-4, .sd-kpis.sd-kpis-5 { grid-template-columns: 1fr; } .sd-kpi-value { font-size: 23px; } .sd-hero h1 { font-size: 22px; } }
+	@media (max-width: 520px) { .sd-kpis, .sd-kpis.sd-kpis-4, .sd-kpis.sd-kpis-5, .sd-tiles { grid-template-columns: 1fr; } .sd-kpi-value { font-size: 23px; } .sd-hero h1 { font-size: 22px; } }
 	@media print {
-		.main-sidebar, .main-header, .main-footer, .sd-hero-actions, .sd-filter-card, .sd-tabs { display: none !important; }
+		.main-sidebar, .main-header, .main-footer, .sd-hero-actions, .sd-filter-card, .sd-tabs, .sd-ov-hint, .sd-ov-close, .sd-ov-tools, .sd-tile-more, .sd-docs-more { display: none !important; }
+		.sd-ov-panel[hidden] { display: block !important; break-before: page; }
+		.sd-tile.sd-tile-on::after { display: none; }
 		.content-wrapper { margin-left: 0 !important; }
 		.sd-view { display: block !important; break-before: page; }
 		.sd-card, .sd-kpi, .sd-note { break-inside: avoid; box-shadow: none; }
@@ -245,87 +294,129 @@ include_once('../v3/includes/sidebar.php');
 				<button type="button" class="sd-tab" role="tab" data-view="methods">Methods</button>
 			</div>
 
-			<!-- Overview -->
+			<!-- Overview: four headline figures; each opens only its own detail -->
 			<div class="sd-view" data-view="overview">
-				<div class="sd-kpis sd-kpis-5" id="ov-kpis"></div>
-				<?php include __DIR__ . '/includes/salesReportCharts.php'; ?>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card"><h3>Quotation activity value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-q" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-q" style="color:var(--sd-q)"></div></div>
-					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-po" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-po" style="color:var(--sd-po)"></div></div>
-					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions by week</div><div id="ov-c-dc" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-dc" style="color:var(--sd-dc)"></div></div>
-					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">Posted invoices, PKR millions by week</div><div id="ov-c-inv" class="sd-chart"></div><div class="sd-card-foot" id="ov-f-inv" style="color:var(--sd-inv)"></div></div>
-				</div>
-				<div class="sd-note" id="ov-note"></div>
+				<div class="sd-tiles" id="ov-tiles" role="group" aria-label="Headline figures for the period"></div>
+				<div class="sd-ov-line" id="ov-note"></div>
+				<div class="sd-ov-hint" id="ov-hint"><i class="fa fa-hand-pointer-o" aria-hidden="true"></i> Select a figure to see its weekly trend, teams and documents.</div>
+				<?php
+				// Each panel: title, colour and its folding sections [key, title, open the first time, body].
+				$ovPanels = [
+					'q' => ['Quotations', '#1976d2', [
+						['ov-q-trend', 'Quotation value by week', true, '<div id="ov-c-q" class="sd-chart"></div>'],
+						['ov-q-brand', 'Quotation value by brand', true, '<div id="ov-brand" class="sd-donut"></div><p class="sd-fine">A quotation’s value is split across brands by its first-option item lines (each item’s brand in the item master). Quick quotations have no item lines. Click a slice to see the quotations behind it.</p>'],
+						['ov-q-enq', 'Enquiries received and not yet answered', true, '<div class="sd-slot sd-slot-2" data-sr-slot="enq new"></div>'
+							. '<section class="uk-fold" data-uk-fold="ov-q-enq-more"><button type="button" class="uk-fold-head"><span class="uk-fold-title">More enquiry measures</span><span class="uk-fold-sum" id="ov-q-enq-more-sum">Unanswered including earlier enquiries · on closed cases</span></button>'
+							. '<div class="uk-fold-body"><div class="sd-slot sd-slot-2" data-sr-slot="open closed"></div></div></section>'],
+						['ov-q-cases', 'Unanswered enquiry cases', false, '<div id="ov-enq-host"></div>'],
+						['ov-q-team', 'Quotation value by team', false, '<div class="sd-slot" data-sr-slot="quote"></div>'],
+						['ov-q-docs', 'Quotations, largest first', false, '<div id="ov-docs-q"></div>'],
+					]],
+					'po' => ['Purchase orders received', '#13a073', [
+						['ov-po-trend', 'PO value by week', true, '<div id="ov-c-po" class="sd-chart"></div>'],
+						['ov-po-docs', 'Purchase orders received, largest first', true, '<div id="ov-docs-po"></div>'],
+						['ov-po-team', 'PO value by team', false, '<div class="sd-slot" data-sr-slot="po"></div>'],
+					]],
+					'dc' => ['Delivery challans', '#e9a82a', [
+						['ov-dc-trend', 'DC value by week', true, '<div id="ov-c-dc" class="sd-chart"></div>'],
+						['ov-dc-docs', 'Delivery challans, largest first', true, '<div id="ov-docs-dc"></div>'],
+						['ov-dc-team', 'DC value by team', false, '<div class="sd-slot" data-sr-slot="dc"></div>'],
+					]],
+					'inv' => ['Posted invoices', '#5c6bc0', [
+						['ov-inv-trend', 'Invoiced value by week', true, '<div id="ov-c-inv" class="sd-chart"></div>'],
+						['ov-inv-docs', 'Invoices posted, largest first', true, '<div id="ov-docs-inv"></div>'],
+						['ov-inv-team', 'Invoiced value by team', false, '<div class="sd-slot sd-slot-2" data-sr-slot="invoice invoiceCount"></div>'],
+						['ov-inv-ar', 'Outstanding receivables', false, '<div class="sd-slot" data-sr-slot="ar"></div>'],
+					]],
+				];
+				foreach ($ovPanels as $m => $panel) { ?>
+				<section class="sd-ov-panel" id="ov-panel-<?php echo $m; ?>" data-metric="<?php echo $m; ?>" style="--c:<?php echo $panel[1]; ?>" aria-labelledby="ov-h-<?php echo $m; ?>" hidden>
+					<header class="sd-ov-head">
+						<div class="sd-ov-titles"><h2 id="ov-h-<?php echo $m; ?>"><?php echo $panel[0]; ?></h2><p id="ov-sub-<?php echo $m; ?>"></p></div>
+						<div class="sd-ov-tools"></div>
+						<button type="button" class="sd-ov-close" data-close aria-label="Close <?php echo strtolower($panel[0]); ?> details" title="Close">&times;</button>
+					</header>
+					<?php foreach ($panel[2] as $fold) { sdFoldOpen($fold[0], $fold[1], $fold[2]); echo $fold[3]; sdFoldClose(); } ?>
+					<div class="sd-records-host"></div>
+				</section>
+				<?php } ?>
+				<div id="sd-sr-src" hidden><?php include __DIR__ . '/includes/salesReportCharts.php'; ?></div>
 			</div>
 
 			<!-- Weekly -->
 			<div class="sd-view" data-view="weekly">
-				<div class="sd-section-title">Weekly management scorecard</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="wk-table"></table></div></div>
-				<div class="sd-kpis sd-kpis-4" id="wk-changes"></div>
-				<div class="sd-note" id="wk-note"></div>
-				<div class="sd-section-title">Quotation, PO, DC and invoice value trends</div>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-q" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-q"></div></div>
-					<div class="sd-card"><h3>Purchase-order value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-po" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-po"></div></div>
-					<div class="sd-card"><h3>Delivery-challan value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-dc" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-dc"></div></div>
-					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">Posted invoices, PKR millions</div><div id="wk-c-inv" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-inv"></div></div>
-				</div>
-				<div class="sd-note" id="wk-trend-note"></div>
-				<div class="sd-section-title">Running commercial value</div>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card"><h3>Cumulative quote value</h3><div class="sd-card-foot" id="cu-f-q" style="color:var(--sd-q)"></div><div id="cu-c-q" class="sd-chart"></div></div>
-					<div class="sd-card"><h3>Cumulative PO value</h3><div class="sd-card-foot" id="cu-f-po" style="color:var(--sd-po)"></div><div id="cu-c-po" class="sd-chart"></div></div>
-					<div class="sd-card"><h3>Cumulative DC value</h3><div class="sd-card-foot" id="cu-f-dc" style="color:var(--sd-dc)"></div><div id="cu-c-dc" class="sd-chart"></div></div>
-					<div class="sd-card"><h3>Cumulative invoiced value</h3><div class="sd-card-foot" id="cu-f-inv" style="color:var(--sd-inv)"></div><div id="cu-c-inv" class="sd-chart"></div></div>
-				</div>
-				<div class="sd-note">Cumulative curves show scale, not conversion. A week's POs and DCs mostly come from quotations made in earlier weeks, so same-week ratios are only a rough guide.</div>
+				<?php sdFoldOpen('wk-score', 'Weekly management scorecard', true); ?>
+					<div class="table-responsive"><table class="sd-table" id="wk-table"></table></div>
+				<?php sdFoldClose(); sdFoldOpen('wk-change', 'Change versus the previous week', true); ?>
+					<div class="sd-kpis sd-kpis-4" id="wk-changes"></div>
+					<div class="sd-note" id="wk-note"></div>
+				<?php sdFoldClose(); sdFoldOpen('wk-trend', 'Quotation, PO, DC and invoice value trends'); ?>
+					<div class="sd-grid sd-grid-2">
+						<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-q" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-q"></div></div>
+						<div class="sd-card"><h3>Purchase-order value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-po" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-po"></div></div>
+						<div class="sd-card"><h3>Delivery-challan value</h3><div class="sd-card-sub">PKR millions</div><div id="wk-c-dc" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-dc"></div></div>
+						<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">Posted invoices, PKR millions</div><div id="wk-c-inv" class="sd-chart"></div><div class="sd-card-foot sd-muted" id="wk-s-inv"></div></div>
+					</div>
+					<div class="sd-note" id="wk-trend-note"></div>
+				<?php sdFoldClose(); sdFoldOpen('wk-cum', 'Running commercial value'); ?>
+					<div class="sd-grid sd-grid-2">
+						<div class="sd-card"><h3>Cumulative quote value</h3><div class="sd-card-foot" id="cu-f-q" style="color:var(--sd-q)"></div><div id="cu-c-q" class="sd-chart"></div></div>
+						<div class="sd-card"><h3>Cumulative PO value</h3><div class="sd-card-foot" id="cu-f-po" style="color:var(--sd-po)"></div><div id="cu-c-po" class="sd-chart"></div></div>
+						<div class="sd-card"><h3>Cumulative DC value</h3><div class="sd-card-foot" id="cu-f-dc" style="color:var(--sd-dc)"></div><div id="cu-c-dc" class="sd-chart"></div></div>
+						<div class="sd-card"><h3>Cumulative invoiced value</h3><div class="sd-card-foot" id="cu-f-inv" style="color:var(--sd-inv)"></div><div id="cu-c-inv" class="sd-chart"></div></div>
+					</div>
+					<div class="sd-note">Cumulative curves show scale, not conversion. A week's POs and DCs mostly come from quotations made in earlier weeks, so same-week ratios are only a rough guide.</div>
+				<?php sdFoldClose(); ?>
 			</div>
 
 			<!-- Teams -->
 			<div class="sd-view" data-view="teams">
-				<div class="sd-section-title" id="tm-title-all">Performance by team</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="tm-table"></table></div></div>
-				<div class="sd-section-title">Value share by team</div>
-				<div class="sd-pills" id="tm-share-pills"></div>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card uk-skin-card"><h3 class="uk-skin-title" id="tm-d-all-h">Team share</h3><div class="sd-card-sub" id="tm-d-all-sub"></div><div id="tm-d-all" class="sd-donut"></div></div>
-					<div class="sd-card uk-skin-card"><h3 class="uk-skin-title" id="tm-d-focus-h">Focus week team share</h3><div class="sd-card-sub" id="tm-d-focus-sub"></div><div id="tm-d-focus" class="sd-donut"></div></div>
-				</div>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-q" class="sd-chart-sm"></div></div>
-					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-po" class="sd-chart-sm"></div></div>
-					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-dc" class="sd-chart-sm"></div></div>
-					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-inv" class="sd-chart-sm"></div></div>
-				</div>
-				<div class="sd-note" id="tm-note"></div>
-				<div class="sd-section-title" id="tm-title-focus">Focus week by team</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="tf-table"></table></div></div>
-				<div class="sd-kpis sd-kpis-4" id="tf-leaders"></div>
-				<div class="sd-note" id="tf-note"></div>
-				<div class="sd-section-title">Team weekly trend</div>
-				<div class="sd-pills" id="tt-pills"></div>
-				<div class="sd-kpis sd-kpis-5" id="tt-kpis"></div>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-q" class="sd-chart-sm"></div></div>
-					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-po" class="sd-chart-sm"></div></div>
-					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-dc" class="sd-chart-sm"></div></div>
-					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-inv" class="sd-chart-sm"></div></div>
-				</div>
-				<div class="sd-note" id="tt-note"></div>
+				<?php sdFoldOpen('tm-all', 'Performance by team', true, 'tm-title-all'); ?>
+					<div class="table-responsive"><table class="sd-table" id="tm-table"></table></div>
+				<?php sdFoldClose(); sdFoldOpen('tm-share', 'Value share by team'); ?>
+					<div class="sd-pills" id="tm-share-pills"></div>
+					<div class="sd-grid sd-grid-2">
+						<div class="sd-card uk-skin-card"><h3 class="uk-skin-title" id="tm-d-all-h">Team share</h3><div class="sd-card-sub" id="tm-d-all-sub"></div><div id="tm-d-all" class="sd-donut"></div></div>
+						<div class="sd-card uk-skin-card"><h3 class="uk-skin-title" id="tm-d-focus-h">Focus week team share</h3><div class="sd-card-sub" id="tm-d-focus-sub"></div><div id="tm-d-focus" class="sd-donut"></div></div>
+					</div>
+				<?php sdFoldClose(); sdFoldOpen('tm-value', 'Value by team'); ?>
+					<div class="sd-grid sd-grid-2">
+						<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-q" class="sd-chart-sm"></div></div>
+						<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-po" class="sd-chart-sm"></div></div>
+						<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-dc" class="sd-chart-sm"></div></div>
+						<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-inv" class="sd-chart-sm"></div></div>
+					</div>
+					<div class="sd-note" id="tm-note"></div>
+				<?php sdFoldClose(); sdFoldOpen('tm-focus', 'Focus week by team', false, 'tm-title-focus'); ?>
+					<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table" id="tf-table"></table></div>
+					<div class="sd-kpis sd-kpis-4" id="tf-leaders"></div>
+					<div class="sd-note" id="tf-note"></div>
+				<?php sdFoldClose(); sdFoldOpen('tm-trend', 'Team weekly trend'); ?>
+					<div class="sd-pills" id="tt-pills"></div>
+					<div class="sd-kpis sd-kpis-5" id="tt-kpis"></div>
+					<div class="sd-grid sd-grid-2">
+						<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-q" class="sd-chart-sm"></div></div>
+						<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-po" class="sd-chart-sm"></div></div>
+						<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-dc" class="sd-chart-sm"></div></div>
+						<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="tt-c-inv" class="sd-chart-sm"></div></div>
+					</div>
+					<div class="sd-note" id="tt-note"></div>
+				<?php sdFoldClose(); ?>
 			</div>
 
 			<!-- Weekdays -->
 			<div class="sd-view" data-view="weekdays">
 				<div class="sd-pills" id="wd-pills"></div>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card"><h3 id="wd-h-count">Count</h3><div class="table-responsive"><table class="sd-heat" id="wd-count"></table></div></div>
-					<div class="sd-card"><h3 id="wd-h-value">Value</h3><div class="table-responsive"><table class="sd-heat" id="wd-value"></table></div></div>
-				</div>
-				<div class="sd-note" id="wd-note"></div>
-				<div class="sd-section-title" id="wd-base-title">Weekday baseline versus focus week</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="wd-base"></table></div></div>
-				<div class="sd-note">Reading rule: z is how many standard deviations the focus week sits above (+) or below (−) that weekday's mean across the weeks shown. Beyond ±2 is extraordinary.</div>
+				<?php sdFoldOpen('wd-heat', 'Count and value by weekday', true); ?>
+					<div class="sd-grid sd-grid-2">
+						<div class="sd-card"><h3 id="wd-h-count">Count</h3><div class="table-responsive"><table class="sd-heat" id="wd-count"></table></div></div>
+						<div class="sd-card"><h3 id="wd-h-value">Value</h3><div class="table-responsive"><table class="sd-heat" id="wd-value"></table></div></div>
+					</div>
+					<div class="sd-note" id="wd-note"></div>
+				<?php sdFoldClose(); sdFoldOpen('wd-base', 'Weekday baseline versus focus week', false, 'wd-base-title'); ?>
+					<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table" id="wd-base"></table></div>
+					<div class="sd-note">Reading rule: z is how many standard deviations the focus week sits above (+) or below (−) that weekday's mean across the weeks shown. Beyond ±2 is extraordinary.</div>
+				<?php sdFoldClose(); ?>
 			</div>
 
 			<!-- Statistics -->
@@ -337,42 +428,48 @@ include_once('../v3/includes/sidebar.php');
 
 			<!-- Monthly -->
 			<div class="sd-view" data-view="monthly">
-				<div class="sd-kpis" id="mo-kpis"></div>
-				<div class="sd-grid sd-grid-2">
-					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-q" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-q"></div></div>
-					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-po" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-po"></div></div>
-					<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-dc" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-dc"></div></div>
-					<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-inv" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-inv"></div></div>
-				</div>
-				<div class="sd-note" id="mo-note"></div>
-				<div class="sd-section-title">Team performance by month</div>
-				<div class="sd-pills" id="mo-pills"></div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="mo-table"></table></div></div>
+				<?php sdFoldOpen('mo-value', 'Value by month', true); ?>
+					<div class="sd-kpis" id="mo-kpis"></div>
+					<div class="sd-grid sd-grid-2">
+						<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-q" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-q"></div></div>
+						<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-po" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-po"></div></div>
+						<div class="sd-card"><h3>DC value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-dc" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-dc"></div></div>
+						<div class="sd-card"><h3>Invoiced value</h3><div class="sd-card-sub">PKR millions</div><div id="mo-c-inv" class="sd-chart-sm"></div><div class="sd-card-foot sd-muted" id="mo-r-inv"></div></div>
+					</div>
+					<div class="sd-note" id="mo-note"></div>
+				<?php sdFoldClose(); sdFoldOpen('mo-team', 'Team performance by month'); ?>
+					<div class="sd-pills" id="mo-pills"></div>
+					<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table" id="mo-table"></table></div>
+				<?php sdFoldClose(); ?>
 			</div>
 
 			<!-- Salespeople -->
 			<div class="sd-view" data-view="people">
 				<div class="sd-pills" id="pp-pills"></div>
-				<div class="sd-pills" id="pp-share-pills"></div>
-				<div class="sd-card uk-skin-card" style="margin-bottom:16px"><h3 class="uk-skin-title" id="pp-d-h">Salesperson share</h3><div class="sd-card-sub" id="pp-d-sub"></div><div id="pp-d" class="sd-donut"></div></div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="pp-table"></table></div></div>
+				<?php sdFoldOpen('pp-table-fold', 'Salesperson figures', true); ?>
+					<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table" id="pp-table"></table></div>
+				<?php sdFoldClose(); sdFoldOpen('pp-share', 'Salesperson share'); ?>
+					<div class="sd-pills" id="pp-share-pills"></div>
+					<div class="sd-card uk-skin-card" style="margin-bottom:16px"><h3 class="uk-skin-title" id="pp-d-h">Salesperson share</h3><div class="sd-card-sub" id="pp-d-sub"></div><div id="pp-d" class="sd-donut"></div></div>
+				<?php sdFoldClose(); ?>
 			</div>
 
 			<!-- Data checks -->
 			<div class="sd-view" data-view="checks">
-				<div class="sd-section-title">Source and exception checks</div>
-				<div class="sd-card" style="margin-bottom:16px"><ul class="sd-checks" id="ck-list" style="padding-left:18px;margin:4px 0"></ul></div>
-				<div class="sd-section-title">Possible duplicate quotations</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="ck-dups"></table></div></div>
-				<div class="sd-section-title">Single documents that drive a large share of a week</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="ck-big"></table></div></div>
+				<?php sdFoldOpen('ck-checks', 'Source and exception checks', true); ?>
+					<ul class="sd-checks" id="ck-list" style="padding-left:18px;margin:4px 0 10px"></ul>
+				<?php sdFoldClose(); sdFoldOpen('ck-dup', 'Possible duplicate quotations'); ?>
+					<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table" id="ck-dups"></table></div>
+				<?php sdFoldClose(); sdFoldOpen('ck-heavy', 'Single documents that drive a large share of a week'); ?>
+					<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table" id="ck-big"></table></div>
+				<?php sdFoldClose(); ?>
 				<div class="sd-note">Principle: figures are the ERP documents as saved. Nothing is changed here; anything unusual is listed so it can be reviewed, and excluded only through an approved adjustment in the Commercial Performance Report.</div>
 			</div>
 
 			<!-- Methods -->
 			<div class="sd-view" data-view="methods">
-				<div class="sd-section-title">Formulas and classification rules</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table">
+				<?php sdFoldOpen('me-rules', 'Formulas and classification rules', true); ?>
+				<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table">
 					<thead><tr><th class="sd-left">Measure</th><th class="sd-left">Formula</th><th class="sd-left">Control</th></tr></thead>
 					<tbody>
 						<tr><td class="sd-left">Period total</td><td class="sd-left">Sum of document values in the period</td><td class="sd-left">Value exclusions only through approved adjustments; counts are kept</td></tr>
@@ -384,22 +481,23 @@ include_once('../v3/includes/sidebar.php');
 						<tr><td class="sd-left">Extraordinary</td><td class="sd-left">|z| &gt; 2</td><td class="sd-left">Above: z &gt; 2; below: z &lt; −2</td></tr>
 						<tr><td class="sd-left">Value share</td><td class="sd-left">Team value ÷ value of the teams shown</td><td class="sd-left">Changes with the team selection</td></tr>
 						<tr><td class="sd-left">Week-on-week change</td><td class="sd-left">(focus week − previous week) ÷ previous week</td><td class="sd-left">Shown as n/a when the previous week is 0</td></tr>
-					</tbody></table></div></div>
-				<div class="sd-section-title">Where each figure comes from</div>
-				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table">
+					</tbody></table></div>
+				<?php sdFoldClose(); sdFoldOpen('me-sources', 'Where each figure comes from'); ?>
+				<div class="table-responsive" style="margin-bottom:14px"><table class="sd-table">
 					<thead><tr><th class="sd-left">Figure</th><th class="sd-left">ERP rule</th><th class="sd-left">Same as</th></tr></thead>
 					<tbody>
 						<tr><td class="sd-left">Enquiry</td><td class="sd-left">A recorded “enquiry received” event, else the sales case’s enquiry date (opening date when blank)</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Quotation</td><td class="sd-left">Each saved quotation by its date, first option only. The quotation the ERP makes by itself when a DC is saved on a case with no quotation is not counted. Value without GST by the quotation’s GST setting (the value-basis filter decides what to do when it is not set), less any approved exclusion. A revision is counted separately unless the filter says otherwise.</td><td class="sd-left">Commercial Performance Report</td></tr>
+						<tr><td class="sd-left">Quotation value by brand</td><td class="sd-left">Each quotation’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master. Lines whose item has no brand are shown as “Items with no brand”; quick quotations, which have no item lines, as “Quotations without item lines”. The brands add up to the quotation value.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr>
 						<tr><td class="sd-left">PO received</td><td class="sd-left">Each order confirmation (OC), one per customer PO, by its OC date: the day the OC was made, or the date set on it (for example a backdated OC; every change is logged with a reason). Value = the OC’s current value (first option, without GST), so an edited OC stays on its original date. OCs with no priced lines are left out. An OC the ERP made by itself for a direct DC (a DC saved on a case with no quotation) counts only when the case has a PO file. A PO with no OC yet is counted once its OC is made.</td><td class="sd-left">OC documents on the sales case</td></tr>
 						<tr><td class="sd-left">Posted invoice</td><td class="sd-left">Posted, unreversed invoices by invoice date, amount without GST, credited to the sales case’s salesperson</td><td class="sd-left">Sales Executive Report (which credits the customer branch’s salesperson)</td></tr>
 						<tr><td class="sd-left">Unanswered enquiry</td><td class="sd-left">A recorded enquiry with no response up to today. An enquiry answered after the period is not unanswered in it. Enquiries on sales cases that are closed today are shown separately as “Unanswered enquiries on closed cases”.</td><td class="sd-left">Enquiry events in My Sales Activity</td></tr>
 						<tr><td class="sd-left">Delivery challan</td><td class="sd-left">Each DC by its date, first option only, without GST, less any approved exclusion (for example a pass-through order)</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Follow-up</td><td class="sd-left">Follow-ups recorded in My Sales Activity and not voided</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Team</td><td class="sd-left">The salesperson’s team in Sales Team Groups today; people in no team or several are “Unassigned”</td><td class="sd-left">Pending Orders Dashboard</td></tr>
-					</tbody></table></div></div>
+					</tbody></table></div>
+				<?php sdFoldClose(); ?>
 			</div>
-
 			<div class="sd-foot" id="sd-foot"></div>
 		</div>
 	</section>
@@ -416,7 +514,7 @@ include_once('../v3/includes/sidebar.php');
 	var VIEWS = ['overview', 'weekly', 'teams', 'weekdays', 'stats', 'monthly', 'people', 'checks', 'methods'];
 
 	var D = null, ROWS = [], TEAMS = [], TEAM_COLOR = {}, WEEKS = [], charts = {};
-	var S = { view: 'overview', off: Object.create(null), basis: 'mixed', rev: false, team: null, wdMetric: 'q', month: null, ppScope: 'all', share: 'q' };
+	var S = { view: 'overview', ov: '', off: Object.create(null), basis: 'mixed', rev: false, team: null, wdMetric: 'q', month: null, ppScope: 'all', share: 'q' };
 
 	function el(id) { return document.getElementById(id); }
 	function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -437,6 +535,7 @@ include_once('../v3/includes/sidebar.php');
 	}
 	function plural(n, word) { return num(n) + ' ' + word + (n === 1 ? '' : 's'); }
 	var LOWER = { enq: 'enquiry', q: 'quotation', rq: 'revised quotation', po: 'PO', dc: 'DC', inv: 'invoice', fu: 'follow-up' };
+	function customerOf(r) { return (D && D.customers && r.case && D.customers[r.case]) || ''; }
 	function caseLink(ref) { return ref ? '<a href="' + ROOT + 'salescase/salescaseview.php?salescaseref=' + encodeURIComponent(ref) + '" target="_blank" rel="noopener">' + esc(ref) + '</a>' : ''; }
 	function rgb(hex) { var h = hex.replace('#', ''); return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)]; }
 	function alpha(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -578,7 +677,7 @@ include_once('../v3/includes/sidebar.php');
 	// A slice is a team's (or salesperson's) part of one value measure, worked out from the same rows,
 	// valuation and revision settings as the tables. Clicking a slice lists the documents behind it.
 	var SHARE_METRICS = [['q', 'Quotation value'], ['po', 'PO value'], ['dc', 'DC value'], ['inv', 'Invoiced value']];
-	var DOC_COLUMNS = ['Date', 'Document', 'Sales case', 'Salesperson', 'Team', 'Value (PKR)'];
+	var DOC_COLUMNS = ['Date', 'Document', 'Customer', 'Sales case', 'Salesperson', 'Team', 'Value (PKR)'];
 	var donuts = {};
 	function shareLabel(m) { return m === 'q' ? 'quotation activity value' + (S.rev ? ' (revisions included)' : '') : m === 'po' ? 'PO value' : m === 'dc' ? 'DC value' : 'invoiced value'; }
 	function shareTitle(m) { var s = shareLabel(m); return s.charAt(0).toUpperCase() + s.substr(1); }
@@ -590,7 +689,7 @@ include_once('../v3/includes/sidebar.php');
 		keys.forEach(function (k) { set[k] = true; });
 		return rows.filter(function (r) { return metricOf(r) === m && set[r[field]]; })
 			.sort(function (a, b) { return (valueOf(b) || 0) - (valueOf(a) || 0) || b.date.localeCompare(a.date); })
-			.map(function (r) { var v = valueOf(r); return [r.date, r.doc.replace(/#\d+$/, ''), { html: caseLink(r.case) }, r.person, r.team, v == null ? '' : Math.round(v * 100) / 100]; });
+			.map(function (r) { var v = valueOf(r); return [r.date, r.doc.replace(/#\d+$/, ''), customerOf(r) || '—', { html: caseLink(r.case) }, r.person, r.team, v == null ? '' : Math.round(v * 100) / 100]; });
 	}
 	/** Draws a share donut of measure m by field ('team' or 'person') over rows; scope says which dates. */
 	function shareDonut(id, rows, m, field, scope) {
@@ -619,9 +718,9 @@ include_once('../v3/includes/sidebar.php');
 			onSlice: function (slice) {
 				var keys = slice.members ? slice.members.map(function (x) { return x.key != null ? x.key : x.name; }) : [slice.key];
 				var list = docRows(rows, m, field, keys);
-				var blankN = list.filter(function (x) { return x[5] === ''; }).length;
+				var blankN = list.filter(function (x) { return x[6] === ''; }).length;
 				UIKit.sliceDrawer(slice, {
-					title: shareTitle(m), subtitle: scope, columns: DOC_COLUMNS, numeric: [5],
+					title: shareTitle(m), subtitle: scope, columns: DOC_COLUMNS, numeric: [6],
 					rowsFor: function () { return list; },
 					note: blankN ? plural(blankN, 'document') + ' listed here ' + (blankN === 1 ? 'has' : 'have') + ' no value on this basis (for example no priced lines, or no value without GST on the chosen valuation), so ' + (blankN === 1 ? 'it adds' : 'they add') + ' nothing to the slice.' : null
 				});
@@ -633,35 +732,206 @@ include_once('../v3/includes/sidebar.php');
 	}
 
 	/* ------------------------------------------------------------ views */
+	/* ------------------------------------------------------------ overview: four figures, each opens its own detail */
+	var OV = [
+		{ m: 'q', label: 'Quotation value', color: C.q, doc: 'Quotation', docs: 'quotations', pdf: 'PDFQuotation.php?QuotationNo=' },
+		{ m: 'po', label: 'PO value', color: C.po, doc: 'OC', docs: 'purchase orders', pdf: 'PDFOC.php?OrderConfirmationNo=' },
+		{ m: 'dc', label: 'DC value', color: C.dc, doc: 'DC', docs: 'delivery challans', pdf: 'PDFDCh.php?DCNo=' },
+		{ m: 'inv', label: 'Invoiced value', color: C.inv, doc: 'Invoice', docs: 'invoices', pdf: 'PDFInvoice.php?InvoiceNo=' }
+	];
+	function ovOf(m) { return OV.filter(function (o) { return o.m === m; })[0]; }
+	/** Writes the one-line summary shown in a folding section's header (id = its data-uk-fold key + '-sum'). */
+	function foldSum(key, html) { var s = el(key + '-sum'); if (s) s.innerHTML = html || ''; }
+	function docNo(r) { return r.doc.replace(/#\d+$/, ''); }
+	function docLink(o, r) { var n = docNo(r); return '<a href="' + ROOT + o.pdf + encodeURIComponent(n) + '" target="_blank" rel="noopener">' + esc(n) + '</a>'; }
+	function docsOf(rows, m) {
+		return rows.filter(function (r) { return metricOf(r) === m; })
+			.sort(function (a, b) { return (valueOf(b) || 0) - (valueOf(a) || 0) || b.date.localeCompare(a.date); });
+	}
+	function trendSum(wm, m) {
+		var vals = series(wm, m), best = -1, bi = -1;
+		vals.forEach(function (v, i) { if (v > best) { best = v; bi = i; } });
+		if (bi < 0 || best <= 0) return 'No value in this period';
+		// The average leaves out part weeks (the first and last of the range), which would pull it down.
+		var whole = WEEKS.map(function (w, i) { return w.partial ? null : vals[i]; }).filter(function (v) { return v != null; });
+		return (whole.length > 1 ? '<strong>' + pkrM(mean(whole)) + '</strong> a full week on average · ' : '') + 'best ' + esc(WEEKS[bi].label) + ' ' + pkrM(best);
+	}
+	function tile(o, tot, sub) {
+		return '<button type="button" class="sd-tile" data-metric="' + o.m + '" aria-controls="ov-panel-' + o.m + '" aria-expanded="false" style="--c:' + o.color + '" title="' + esc(o.label + ': ' + pkrM(tot[o.m].v, 3) + ' · ' + periodText()) + '">' +
+			'<span class="sd-tile-label">' + esc(o.label) + '</span><span class="sd-tile-value">' + pkrM(tot[o.m].v) + '</span><span class="sd-tile-sub">' + sub + '</span>' +
+			'<span class="sd-tile-more"><span class="sd-tile-act">Show details</span> <i class="fa fa-chevron-down" aria-hidden="true"></i></span></button>';
+	}
+	function renderDocs(o, rows) {
+		var host = el('ov-docs-' + o.m), list = docsOf(rows, o.m), top = list.slice(0, 8);
+		if (!list.length) {
+			foldSum('ov-' + o.m + '-docs', 'None in this period');
+			host.innerHTML = '<div class="sd-empty">No ' + o.docs + ' for the teams selected in this period.</div>';
+			return;
+		}
+		var big = list[0], bv = valueOf(big);
+		foldSum('ov-' + o.m + '-docs', '<strong>' + num(list.length) + '</strong> ' + o.docs + (bv ? ' · largest ' + pkrM(bv) + (customerOf(big) ? ', ' + esc(customerOf(big)) : '') : ''));
+		host.innerHTML = '<div class="table-responsive" data-uk-no-tools><table class="sd-table"><thead><tr><th class="sd-left">Date</th><th class="sd-left">' + esc(o.doc) + '</th><th class="sd-left">Customer</th><th class="sd-left">Salesperson</th><th>Value (PKR M)</th></tr></thead><tbody>' +
+			top.map(function (r) {
+				return '<tr><td class="sd-left">' + dm(r.date) + '</td><td class="sd-left">' + docLink(o, r) + '</td><td class="sd-left">' + esc(customerOf(r) || '—') + '</td><td class="sd-left">' + esc(r.person) + '</td><td>' + m3(valueOf(r)) + '</td></tr>';
+			}).join('') + '</tbody></table></div>' +
+			'<button type="button" class="btn btn-default btn-sm sd-docs-more" data-docs="' + o.m + '"><i class="fa fa-list" aria-hidden="true"></i> ' + (list.length > top.length ? 'All ' + num(list.length) + ' ' + o.docs : 'Open as a list') + '</button>';
+	}
+	/** Every document behind a figure, in the shared records panel (it has its own download). */
+	function openDocs(m) {
+		var o = ovOf(m), list = docsOf(visible(), m), total = 0;
+		list.forEach(function (r) { total += valueOf(r) || 0; });
+		UIKit.drawer({
+			title: o.label.replace(/ value$/i, '') + ' documents', subtitle: periodText() + ' · largest first', total: pkrM(total, 2),
+			columns: DOC_COLUMNS, numeric: [6],
+			rows: list.map(function (r) { var v = valueOf(r); return [r.date, { html: docLink(o, r) }, customerOf(r) || '—', { html: caseLink(r.case) || '—' }, r.person, r.team, v == null ? '' : Math.round(v * 100) / 100]; }),
+			empty: 'No ' + o.docs + ' for the teams selected in this period.'
+		});
+	}
+
+	// Quotation value split across brands by each quotation's item lines (see Methods).
+	var BRAND_NONE = '0', BRAND_QUICK = 'quick';
+	function brandName(k) {
+		if (k === BRAND_QUICK) return 'Quotations without item lines';
+		if (k === BRAND_NONE) return 'Items with no brand';
+		return (D.brands && D.brands.names && D.brands.names[k]) || 'Brand ' + k;
+	}
+	function renderBrands(rows) {
+		var target = el('ov-brand');
+		if (!target || !window.UIKit) return;
+		var mix = (D.brands && D.brands.mix) || {}, sums = {}, docs = {};
+		rows.forEach(function (r) {
+			if (metricOf(r) !== 'q') return;
+			var v = valueOf(r);
+			if (v == null) return;
+			var parts = mix[docNo(r)] || [BRAND_QUICK, 1], whole = 0, i;
+			for (i = 1; i < parts.length; i += 2) whole += parts[i];
+			for (i = 0; i < parts.length; i += 2) {
+				var k = String(parts[i]), part = v * parts[i + 1] / whole;
+				sums[k] = (sums[k] || 0) + part;
+				(docs[k] = docs[k] || []).push([r, part]);
+			}
+		});
+		var data = Object.keys(sums).filter(function (k) { return sums[k] > 0; })
+			.map(function (k) { return { name: brandName(k), key: k, y: sums[k] }; })
+			.sort(function (a, b) { return b.y - a.y; });
+		var total = data.reduce(function (s, d) { return s + d.y; }, 0);
+		var named = data.filter(function (d) { return d.key !== BRAND_QUICK && d.key !== BRAND_NONE; });
+		foldSum('ov-q-brand', named.length ? '<strong>' + num(named.length) + '</strong> brand' + (named.length === 1 ? '' : 's') + ' · top: ' + esc(named[0].name) + ' ' + pct(named[0].y / total) : 'No brand value in this period');
+		delete donuts['ov-brand'];
+		if (!data.length) {
+			var line = target.previousElementSibling;
+			if (line && line.classList.contains('uk-donut-total')) line.remove();
+		}
+		var q = ovOf('q');
+		UIKit.donut3d(target, {
+			title: 'Quotation value by brand · ' + periodText(),
+			data: data, height: 320, maxSlices: 10,
+			format: function (v) { return pkrM(v, 2); },
+			empty: 'No quotation value for the teams selected in this period.',
+			onReady: function (c) { donuts['ov-brand'] = c; },
+			onSlice: function (slice) {
+				UIKit.sliceDrawer(slice, {
+					title: 'Quotation value by brand', subtitle: periodText(),
+					columns: ['Date', 'Quotation', 'Customer', 'Sales case', 'Salesperson', 'Team', 'Brand', 'Brand value (PKR)', 'Quotation value (PKR)'], numeric: [7, 8],
+					rowsFor: function (keys) {
+						var out = [];
+						keys.forEach(function (k) { (docs[k] || []).forEach(function (x) { out.push([x[0], k, x[1]]); }); });
+						return out.sort(function (a, b) { return b[2] - a[2]; }).map(function (x) {
+							var r = x[0];
+							return [r.date, { html: docLink(q, r) }, customerOf(r) || '—', { html: caseLink(r.case) || '—' }, r.person, r.team, brandName(x[1]), Math.round(x[2] * 100) / 100, Math.round(valueOf(r) * 100) / 100];
+						});
+					}
+				});
+			}
+		});
+	}
+
+	/** Enquiry counts for the section headers, by the same rule as the enquiry charts (still unanswered today). */
+	function renderEnquirySums(rows) {
+		var t = D.salesTrends || {}, list = t.unanswered || [], names = t.teams || {}, off = t.unavailable || [];
+		var from = D.period.from, asOf = D.period.asOf;
+		var open = list.filter(function (row) {
+			var name = names[String(row[5])];
+			return !(name && S.off[name]) && row[8] !== 1 && row[2] <= asOf && !(row[3] !== null && row[3] <= asOf);
+		});
+		var fresh = open.filter(function (row) { return row[2] >= from && row[7] === 'received'; });
+		var received = rows.filter(function (r) { return r.metric === 'enq'; }).length;
+		foldSum('ov-q-enq', '<strong>' + num(received) + '</strong> received' + (off.indexOf('new') < 0 ? ' · <strong>' + num(fresh.length) + '</strong> new not yet answered' : ''));
+		foldSum('ov-q-cases', off.indexOf('open') < 0 ? '<strong>' + num(open.length) + '</strong> not yet answered, including earlier enquiries' : '');
+	}
+	/** Outstanding receivables at the end of the period for the teams shown (the receivables chart's last cutoff). */
+	function receivablesSum() {
+		var t = D.salesTrends || {}, b = (t.series && t.series.month) || [];
+		if ((t.unavailable || []).indexOf('ar') >= 0 || !b.length) return '';
+		var last = b[b.length - 1], v = 0;
+		Object.keys((last.values && last.values.ar) || {}).forEach(function (id) { var name = (t.teams || {})[id]; if (!(name && S.off[name])) v += last.values.ar[id] || 0; });
+		return '<strong>' + pkrM(v) + '</strong> open as of ' + dm(last.to);
+	}
+
+	/** Puts each shared sales-trend chart in its panel section (data-sr-slot lists the charts a slot takes). */
+	function placeTrend(metric, card) {
+		var slot = document.querySelector('[data-sr-slot~="' + metric + '"]');
+		if (!slot) return false;
+		slot.appendChild(card);
+		return true;
+	}
+	function reflowWithin(node) {
+		if (!window.Highcharts) return;
+		setTimeout(function () {
+			(Highcharts.charts || []).forEach(function (c) { if (c && c.renderTo && node.contains(c.renderTo) && c.renderTo.offsetParent) { try { c.reflow(); } catch (e) {} } });
+		}, 30);
+	}
+	/** Shows the selected figure's panel (S.ov) and nothing else. */
+	function showPanel() {
+		OV.forEach(function (o) {
+			var on = S.ov === o.m, tileEl = document.querySelector('.sd-tile[data-metric="' + o.m + '"]');
+			el('ov-panel-' + o.m).hidden = !on;
+			if (tileEl) {
+				tileEl.classList.toggle('sd-tile-on', on);
+				tileEl.setAttribute('aria-expanded', on ? 'true' : 'false');
+				tileEl.querySelector('.sd-tile-act').textContent = on ? 'Hide details' : 'Show details';
+			}
+		});
+		el('ov-hint').hidden = !!S.ov;
+		var records = el('sr-records');
+		if (!S.ov) return;
+		var panel = el('ov-panel-' + S.ov), host = panel.querySelector('.sd-records-host');
+		// One "group by" control and one records list serve whichever panel is open.
+		if (el('sr-grain')) panel.querySelector('.sd-ov-tools').appendChild(el('sr-grain').parentNode);
+		if (records && records.parentNode !== host) { records.hidden = true; host.appendChild(records); }
+		reflowWithin(panel);
+	}
+
 	function renderOverview(rows, wm) {
 		var tot = blank();
 		rows.forEach(function (r) { add(tot, r); });
-		var f = focus(), fw = wm[f.start], pt = periodText();
-		el('ov-kpis').innerHTML =
-			kpi('Quotation value', pkrM(tot.q.v), num(tot.q.n) + ' ' + qLabel() + (S.rev ? '' : ' · ' + num(tot.rq.n) + ' revisions not included'), C.q, pkrM(tot.q.v, 3), pt) +
-			kpi('PO value', pkrM(tot.po.v), num(tot.po.n) + ' purchase orders received', C.po, pkrM(tot.po.v, 3), pt) +
-			kpi('DC value', pkrM(tot.dc.v), num(tot.dc.n) + ' delivery challans' + (excludedTotal('dc') ? ' · approved exclusions applied' : ''), C.dc, pkrM(tot.dc.v, 3), pt) +
-			kpi('Invoiced value', pkrM(tot.inv.v), num(tot.inv.n) + ' invoices posted', C.inv, pkrM(tot.inv.v, 3), pt) +
-			kpi(weekName(f) + ' quoted', pkrM(fw.q.v), num(fw.q.n) + ' ' + qLabel(), C.focus, pkrM(fw.q.v, 3), f.range + ' ' + f.start.substr(0, 4));
-		lineChart('ov-c-q', series(wm, 'q'), C.q, 'Quotation value');
-		lineChart('ov-c-po', series(wm, 'po'), C.po, 'PO value');
-		lineChart('ov-c-dc', series(wm, 'dc'), C.dc, 'DC value');
-		lineChart('ov-c-inv', series(wm, 'inv'), C.inv, 'Invoiced value');
-		el('ov-f-q').textContent = f.label + ': ' + pkrM(fw.q.v);
-		el('ov-f-po').textContent = f.label + ': ' + pkrM(fw.po.v);
-		el('ov-f-dc').textContent = f.label + ': ' + pkrM(fw.dc.v);
-		el('ov-f-inv').textContent = f.label + ': ' + pkrM(fw.inv.v);
-
-		var tm = byTeam(rows.filter(function (r) { return r.wk === f.start; }));
-		var leads = {};
-		[['q', 'quoted value'], ['po', 'PO value'], ['dc', 'DC value'], ['inv', 'invoiced value'], ['fu', 'follow-up activity']].forEach(function (x) {
-			if (x[0] === 'fu' && !fuKnown(f.start)) return;
-			var l = leaderOf(tm, x[0]); if (!l) return;
-			(leads[l.team] = leads[l.team] || []).push(x[1]);
+		var subs = {
+			q: num(tot.q.n) + ' ' + qLabel() + (S.rev ? '' : ' · ' + num(tot.rq.n) + ' revisions not included'),
+			po: plural(tot.po.n, 'purchase order') + ' received',
+			dc: plural(tot.dc.n, 'delivery challan') + (excludedTotal('dc') ? ' · approved exclusions applied' : ''),
+			inv: plural(tot.inv.n, 'invoice') + ' posted'
+		};
+		el('ov-tiles').innerHTML = OV.map(function (o) { return tile(o, tot, subs[o.m]); }).join('');
+		var tm = byTeam(rows);
+		OV.forEach(function (o) {
+			el('ov-sub-' + o.m).innerHTML = '<strong>' + pkrM(tot[o.m].v) + '</strong> · ' + subs[o.m] + ' · ' + esc(periodText());
+			lineChart('ov-c-' + o.m, series(wm, o.m), o.color, o.label);
+			foldSum('ov-' + o.m + '-trend', trendSum(wm, o.m));
+			renderDocs(o, rows);
+			var l = leaderOf(tm, o.m);
+			foldSum('ov-' + o.m + '-team', o.m === 'q' ? 'Latest quotation per case' : l && shownTeams().length > 1 ? '<strong>' + esc(teamShort(l.team)) + '</strong> leads with ' + pkrM(l.v) : '');
 		});
-		var parts = Object.keys(leads).map(function (t) { return esc(teamShort(t)) + ' leads ' + list(leads[t]); });
-		el('ov-note').innerHTML = '<strong>' + esc(weekName(f)) + '</strong> produced <strong>' + pkrM(fw.q.v) + '</strong> in quotations, <strong>' + pkrM(fw.po.v) + '</strong> in purchase orders received, <strong>' + pkrM(fw.dc.v) + '</strong> in delivery challans and <strong>' + pkrM(fw.inv.v) + '</strong> in posted invoices.' +
-			(parts.length > 1 || shownTeams().length > 1 ? ' ' + list(parts) + '.' : '');
+		foldSum('ov-inv-ar', receivablesSum());
+		renderBrands(rows);
+		renderEnquirySums(rows);
+
+		var leads = {};
+		[['q', 'quotation'], ['po', 'PO'], ['dc', 'DC'], ['inv', 'invoiced']].forEach(function (x) {
+			var l = leaderOf(tm, x[0]); if (l) (leads[l.team] = leads[l.team] || []).push(x[1]);
+		});
+		var parts = Object.keys(leads).map(function (t) { return '<strong>' + esc(teamShort(t)) + '</strong> leads ' + list(leads[t]) + ' value'; });
+		el('ov-note').innerHTML = shownTeams().length > 1 && parts.length ? 'Over the period, ' + list(parts) + '.' : '';
+		showPanel();
 	}
 
 	function renderWeekly(rows, wm) {
@@ -690,6 +960,9 @@ include_once('../v3/includes/sidebar.php');
 			return kpi(f.label + ' ' + label + ' change', '<span class="' + (c == null ? '' : c >= 0 ? 'sd-up' : 'sd-down') + '">' + pct(c, true) + '</span>', p ? 'Versus ' + esc(p.label) + ' value (' + pkrM(pw[m].v) + ' → ' + pkrM(fw[m].v) + ')' : 'No earlier week in range', color);
 		};
 		el('wk-changes').innerHTML = card('q', 'quote', C.q) + card('po', 'PO', C.po) + card('dc', 'DC', C.dc) + card('inv', 'invoiced', C.inv);
+		var chSum = function (m, label) { var c = ch(m); return label + ' <strong class="' + (c == null ? '' : c >= 0 ? 'sd-up' : 'sd-down') + '">' + pct(c, true) + '</strong>'; };
+		foldSum('wk-change', p ? esc(f.label) + ' vs ' + esc(p.label) + ': ' + [chSum('q', 'quote'), chSum('po', 'PO'), chSum('dc', 'DC'), chSum('inv', 'invoiced')].join(' · ') : '');
+		foldSum('wk-score', num(WEEKS.length) + ' week' + (WEEKS.length === 1 ? '' : 's') + ' · ' + esc(WEEKS[0].label) + '–' + esc(f.label));
 		var word = function (c) { return c == null ? 'could not be compared' : (c >= 0 ? 'rose ' : 'fell ') + Math.abs(Math.round(c * 100)) + '%'; };
 		el('wk-note').innerHTML = p ? 'Management reading: quotation value <strong>' + word(ch('q')) + '</strong>, PO value <strong>' + word(ch('po')) + '</strong>, DC value <strong>' + word(ch('dc')) + '</strong> and invoiced value <strong>' + word(ch('inv')) + '</strong> versus ' + esc(p.label) + '. ' +
 			esc(weekName(f)) + ' had ' + num(fw.enq.n) + ' enquiries and ' + num(fw.q.n) + ' ' + qLabel() + (fw.q.n ? ', an average of ' + pkrM(fw.q.v / fw.q.n) + ' per quotation' : '') + '.' : 'Only one week is shown, so there is nothing to compare with.';
@@ -708,6 +981,7 @@ include_once('../v3/includes/sidebar.php');
 			if (Math.abs(z) < 0.25) return label + ' is near the ' + WEEKS.length + '-week mean';
 			return label + ' is ' + (z > 0 ? 'above' : 'below') + ' the ' + WEEKS.length + '-week mean' + (Math.abs(z) > 2 ? ' (extraordinary, z ' + zText(z) + ')' : '');
 		};
+		foldSum('wk-trend', 'Mean and median marked on each chart');
 		el('wk-trend-note').innerHTML = esc(f.label) + ' ' + rel('q', 'quotation value') + ', ' + rel('po', 'PO value') + ', ' + rel('dc', 'DC value') + ' and ' + rel('inv', 'invoiced value') + '.';
 
 		['q', 'po', 'dc', 'inv'].forEach(function (m) {
@@ -756,6 +1030,8 @@ include_once('../v3/includes/sidebar.php');
 		shareDonut('tm-d-focus', rows.filter(function (r) { return r.wk === f.start; }), sm, 'team', focusScope);
 		['q', 'po', 'dc', 'inv'].forEach(function (m) { barChart('tm-c-' + m, cats, teams.map(function (t) { return tm[t][m].v; }), colors, MEASURES[m].label + ' value'); });
 		var lq = leaderOf(tm, 'q'), lpo = leaderOf(tm, 'po'), ldc = leaderOf(tm, 'dc'), linv = leaderOf(tm, 'inv');
+		foldSum('tm-value', teams.length > 1 && lq ? '<strong>' + esc(teamShort(lq.team)) + '</strong> leads quotation value' : '');
+		foldSum('tm-share', esc(shareTitle(sm)));
 		el('tm-note').innerHTML = teams.length < 2 ? 'Only one team is selected.' :
 			'Across ' + esc(first.label) + '–' + esc(f.label) + ', ' + (lq ? '<strong>' + esc(teamShort(lq.team)) + '</strong> leads quotation value' : 'no team has quotation value') +
 			(lpo ? ', <strong>' + esc(teamShort(lpo.team)) + '</strong> leads PO value' : '') + (ldc ? ', <strong>' + esc(teamShort(ldc.team)) + '</strong> leads DC value' : '') + (linv ? ' and <strong>' + esc(teamShort(linv.team)) + '</strong> leads invoiced value' : '') + '.';
@@ -769,6 +1045,7 @@ include_once('../v3/includes/sidebar.php');
 			var l = leaderOf(ft, m);
 			return kpi(label + ' leader', l ? esc(teamShort(l.team)) + ': ' + pkrM(l.v) : '—', l && fTot[m].v ? Math.round(l.v / fTot[m].v * 100) + '% of ' + esc(f.label) + ' ' + LOWER[m] + ' value' : 'No value this week', color);
 		};
+		foldSum('tm-focus', esc(f.range) + ' · ' + pkrM(fTot.q.v) + ' quoted');
 		el('tf-leaders').innerHTML = leaderCard('q', 'Quote', C.q) + leaderCard('po', 'PO', C.po) + leaderCard('dc', 'DC', C.dc) + leaderCard('inv', 'Invoiced', C.inv);
 		var notes = [];
 		if (fuKnown(f.start)) {
@@ -789,6 +1066,7 @@ include_once('../v3/includes/sidebar.php');
 		if (!S.team || teams.indexOf(S.team) < 0) S.team = teams[0] || null;
 		el('tt-pills').innerHTML = teams.map(function (t) { return '<button type="button" class="sd-pill" data-team="' + esc(t) + '" aria-pressed="' + (t === S.team) + '"><span class="sd-swatch" style="background:' + TEAM_COLOR[t] + '"></span>' + esc(t) + '</button>'; }).join('');
 		if (!S.team) return;
+		foldSum('tm-trend', '<span class="sd-swatch" style="background:' + TEAM_COLOR[S.team] + '"></span>' + esc(S.team));
 		var trows = rows.filter(function (r) { return r.team === S.team; });
 		var twm = byWeek(trows), tt = blank();
 		trows.forEach(function (r) { add(tt, r); });
@@ -944,6 +1222,7 @@ include_once('../v3/includes/sidebar.php');
 		var ppScopeText = S.ppScope === 'focus' ? weekName(f) + ' · ' + f.range + ' ' + f.start.substr(0, 4) : WEEKS[0].label + '–' + f.label + ' · ' + periodText();
 		el('pp-share-pills').innerHTML = sharePills();
 		el('pp-d-h').textContent = 'Salesperson share of ' + shareLabel(S.share);
+		foldSum('pp-share', esc(shareTitle(S.share)) + ' · ' + esc(S.ppScope === 'focus' ? weekName(f) : 'all weeks'));
 		el('pp-d-sub').textContent = '100% = ' + shareLabel(S.share) + ' of the teams shown, ' + ppScopeText + '. Smaller shares are grouped as Other.';
 		shareDonut('pp-d', src, S.share, 'person', ppScopeText);
 		var m = {};
@@ -1032,6 +1311,9 @@ include_once('../v3/includes/sidebar.php');
 		if (fh.length) items.push(['warn', fh.length + ' document' + (fh.length === 1 ? ' makes' : 's make') + ' up 40% or more of ' + esc(f.label) + ' ' + list(fh.map(function (r) { return LOWER[metricOf(r)]; }).filter(function (v, i, a) { return a.indexOf(v) === i; })) + ' value.', 'One large order can swing the weekly comparison; see the table below.']);
 
 		var warn = items.filter(function (x) { return x[0] === 'warn'; }).length;
+		foldSum('ck-checks', warn ? '<strong>' + num(warn) + '</strong> to review' : 'Nothing to review');
+		foldSum('ck-dup', dups.length ? '<strong>' + num(dups.length) + '</strong> pair' + (dups.length === 1 ? '' : 's') : 'None');
+		foldSum('ck-heavy', heavy.length ? '<strong>' + num(heavy.length) + '</strong> document' + (heavy.length === 1 ? '' : 's') : 'None');
 		el('sd-check-count').style.display = warn ? '' : 'none';
 		el('sd-check-count').textContent = warn;
 		var icon = { warn: '<i class="fa fa-exclamation-triangle" style="color:var(--sd-warn)"></i>', info: '<i class="fa fa-info-circle" style="color:var(--sd-q)"></i>', ok: '<i class="fa fa-check-circle sd-check-ok"></i>' };
@@ -1058,7 +1340,7 @@ include_once('../v3/includes/sidebar.php');
 		el('sd-hero-sub').textContent = dm(D.period.from) + ' ' + D.period.from.substr(0, 4) + ' – ' + dm(D.period.asOf) + ' ' + D.period.asOf.substr(0, 4);
 		// Charts need a visible box to size themselves, so every view renders while shown, then the chosen one stays.
 		document.querySelectorAll('.sd-view').forEach(function (x) { x.style.display = ''; });
-		window.renderSalesReportCharts(D.salesTrends, ROOT, S.off);
+		window.renderSalesReportCharts(D.salesTrends, ROOT, S.off, { place: placeTrend });
 		renderOverview(rows, wm);
 		renderWeekly(rows, wm);
 		renderTeams(rows, wm);
@@ -1110,6 +1392,7 @@ include_once('../v3/includes/sidebar.php');
 
 	function syncUrl() {
 		var p = periodQuery().split('&').concat(['view=' + S.view]);
+		if (S.view === 'overview' && S.ov) p.push('open=' + S.ov);
 		var off = Object.keys(S.off).filter(function (t) { return S.off[t]; });
 		if (off.length) p.push('hide=' + encodeURIComponent(off.join('|')));
 		if (S.basis !== 'mixed') p.push('basis=' + S.basis);
@@ -1221,6 +1504,7 @@ include_once('../v3/includes/sidebar.php');
 			var i = pair.indexOf('='); if (i < 0) return;
 			var k = pair.substr(0, i), v = decodeURIComponent(pair.substr(i + 1).replace(/\+/g, ' '));
 			if (k === 'view' && VIEWS.indexOf(v) >= 0) S.view = v;
+			if (k === 'open' && /^(q|po|dc|inv)$/.test(v)) S.ov = v;
 			if (k === 'hide') v.split('|').forEach(function (t) { if (t) S.off[t] = true; });
 			if (k === 'basis' && /^(mixed|net|raw)$/.test(v)) S.basis = v;
 			if (k === 'rev') S.rev = v === '1';
@@ -1229,6 +1513,24 @@ include_once('../v3/includes/sidebar.php');
 		el('f-rev').value = S.rev ? '1' : '0';
 	})();
 
+	el('ov-enq-host').appendChild(el('sr-enquiries'));
+	el('ov-tiles').addEventListener('click', function (e) {
+		var b = e.target.closest('.sd-tile'); if (!b) return;
+		var m = b.getAttribute('data-metric');
+		S.ov = S.ov === m ? '' : m;
+		showPanel(); syncUrl();
+	});
+	Array.prototype.forEach.call(document.querySelectorAll('.sd-ov-panel'), function (panel) {
+		panel.addEventListener('click', function (e) {
+			if (e.target.closest('[data-close]')) {
+				var m = S.ov; S.ov = ''; showPanel(); syncUrl();
+				var t = document.querySelector('.sd-tile[data-metric="' + m + '"]'); if (t) t.focus();
+				return;
+			}
+			var b = e.target.closest('[data-docs]');
+			if (b && window.UIKit) openDocs(b.getAttribute('data-docs'));
+		});
+	});
 	el('sd-tabs').addEventListener('click', function (e) { var b = e.target.closest('.sd-tab'); if (!b) return; S.view = b.getAttribute('data-view'); showView(); syncUrl(); });
 	el('f-teams').addEventListener('click', function (e) {
 		var b = e.target.closest('.sd-team-chip'); if (!b) return;
@@ -1251,10 +1553,12 @@ include_once('../v3/includes/sidebar.php');
 	el('sd-refresh').addEventListener('click', load);
 	el('sd-csv').addEventListener('click', function () { if (D) csv(); });
 	el('sd-print').addEventListener('click', function () {
+		// Every view, panel and folded section prints; charts first refit to their printed width.
+		el('sd-app').classList.add('sd-printing');
 		document.querySelectorAll('.sd-view').forEach(function (v) { v.style.display = ''; });
-		Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].reflow(); });
+		if (window.Highcharts) (Highcharts.charts || []).forEach(function (c) { if (c) { try { c.reflow(); } catch (e) {} } });
 		reflowDonuts();
-		setTimeout(function () { window.print(); showView(); }, 300);
+		setTimeout(function () { window.print(); el('sd-app').classList.remove('sd-printing'); showView(); }, 300);
 	});
 	window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { if (charts[k] && el(k) && el(k).offsetParent) charts[k].reflow(); }); });
 	syncDates();

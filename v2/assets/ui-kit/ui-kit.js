@@ -15,7 +15,7 @@
 	'use strict';
 	if (window.UIKit) { return; }
 
-	var CARD_SELECTOR = '.uk-card, .uk-skin-card, .sd-card, .sr-card, .sp-card, .box, .panel, .card';
+	var CARD_SELECTOR = '.uk-card, .uk-skin-card, .sd-card, .sr-card, .sp-card, .box, .panel, .card, .uk-fold-body';
 	var contextFn = null;
 	var tableSelector = '';
 	var openMenu = null;
@@ -75,7 +75,13 @@
 
 	/** The title of a chart or table: its card's heading, else the nearest section heading above it. */
 	function titleOf(node) {
-		var card = cardOf(node), h = card && card.querySelector('h3, h2, .uk-card-title, .box-title, .panel-title');
+		var card = cardOf(node), h;
+		// A chart straight inside a folding section takes the section's title.
+		if (card && card.classList.contains('uk-fold-body')) {
+			h = card.parentNode.querySelector(':scope > .uk-fold-head .uk-fold-title');
+			if (h && text(h)) { return text(h); }
+		}
+		h = card && card.querySelector('h3, h2, .uk-card-title, .box-title, .panel-title');
 		if (h && text(h)) { return text(h); }
 		var n = card;
 		while (n && n !== document.body) {
@@ -797,6 +803,67 @@
 		});
 	}
 
+	/* ------------------------------------------------------------ folding sections */
+	/**
+	 * A section that shows its title and a one-line summary, and opens to its detail on demand:
+	 *   <section class="uk-fold" data-uk-fold="key" data-uk-fold-open="1">
+	 *     <button type="button" class="uk-fold-head"><span class="uk-fold-title">Title</span><span class="uk-fold-sum"></span></button>
+	 *     <div class="uk-fold-body">…</div>
+	 *   </section>
+	 * - data-uk-fold-open="1" opens it the first time; after that the browser remembers it per page (localStorage).
+	 * - Charts inside refit when it opens. The section fires a bubbling 'uk-fold' event ({ detail: { open } }).
+	 * - Printing shows every section.
+	 */
+	function foldKey(sec) { return 'uk-fold:' + location.pathname + ':' + sec.getAttribute('data-uk-fold'); }
+	function foldHead(sec) { return sec.querySelector(':scope > .uk-fold-head'); }
+	function foldBody(sec) { return sec.querySelector(':scope > .uk-fold-body'); }
+	function reflowIn(node) {
+		if (!window.Highcharts) { return; }
+		setTimeout(function () {
+			(window.Highcharts.charts || []).forEach(function (c) {
+				if (c && c.renderTo && node.contains(c.renderTo) && c.renderTo.offsetParent) { try { c.reflow(); } catch (e) {} }
+			});
+		}, 30);
+	}
+	function setFold(sec, open, remember) {
+		sec.classList.toggle('uk-open', open);
+		var head = foldHead(sec), body = foldBody(sec);
+		if (head) { head.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+		if (body) { body.hidden = !open; }
+		if (remember && sec.getAttribute('data-uk-fold')) { try { localStorage.setItem(foldKey(sec), open ? 'open' : 'closed'); } catch (e) {} }
+		if (open && body) { reflowIn(body); }
+		var ev;
+		try { ev = new CustomEvent('uk-fold', { bubbles: true, detail: { open: open } }); } catch (e) { ev = document.createEvent('CustomEvent'); ev.initCustomEvent('uk-fold', true, false, { open: open }); }
+		sec.dispatchEvent(ev);
+	}
+	function enhanceFolds(root) {
+		Array.prototype.forEach.call((root || document).querySelectorAll('.uk-fold'), function (sec) {
+			if (sec.__ukFold) { return; }
+			var head = foldHead(sec), body = foldBody(sec);
+			if (!head || !body) { return; }
+			sec.__ukFold = true;
+			if (!body.id) { body.id = 'uk-fold-' + Math.random().toString(36).slice(2, 8); }
+			head.setAttribute('aria-controls', body.id);
+			if (!head.querySelector('.uk-fold-chev')) { head.insertAdjacentHTML('beforeend', '<i class="fa fa-chevron-down uk-fold-chev" aria-hidden="true"></i>'); }
+			var saved = null;
+			if (sec.getAttribute('data-uk-fold')) { try { saved = localStorage.getItem(foldKey(sec)); } catch (e) {} }
+			setFold(sec, saved ? saved === 'open' : sec.getAttribute('data-uk-fold-open') === '1', false);
+		});
+	}
+	/** Opens every folded section around node, so a drill-down that lands inside one can be seen. */
+	function reveal(node) {
+		enhanceFolds();
+		for (var n = node && node.parentNode; n && n.nodeType === 1; n = n.parentNode) {
+			if (n.classList.contains('uk-fold') && !n.classList.contains('uk-open')) { setFold(n, true, true); }
+		}
+	}
+	document.addEventListener('click', function (e) {
+		var head = e.target.closest ? e.target.closest('.uk-fold-head') : null;
+		if (!head || !head.parentNode || !head.parentNode.classList.contains('uk-fold')) { return; }
+		enhanceFolds();
+		setFold(head.parentNode, !head.parentNode.classList.contains('uk-open'), true);
+	});
+
 	/* ------------------------------------------------------------ wiring */
 	function hookHighcharts() {
 		var H = window.Highcharts;
@@ -832,7 +899,7 @@
 		if (!window.MutationObserver) { return; }
 		new MutationObserver(function () {
 			clearTimeout(scanTimer);
-			scanTimer = setTimeout(function () { scanTables(); hookHighcharts(); enhanceFilters(); }, 120);
+			scanTimer = setTimeout(function () { scanTables(); hookHighcharts(); enhanceFilters(); enhanceFolds(); }, 120);
 		}).observe(document.body, { childList: true, subtree: true });
 	}
 
@@ -854,16 +921,21 @@
 		tipTable: tipTable,
 		/** Folds a filter panel marked data-uk-filters: UIKit.filtersOpen(panel, true|false). */
 		filtersOpen: function (panel, open) { enhanceFilters(); setFiltersOpen(panel, open, true); },
+		/** Opens or folds a .uk-fold section from code: UIKit.fold(section, true|false). */
+		fold: function (sec, open) { enhanceFolds(); setFold(sec, !!open, true); },
+		/** Opens every folded section around an element (for drill-downs that land inside one). */
+		reveal: reveal,
 		ensure3d: ensure3d,
-		refresh: function () { hookHighcharts(); scanTables(); },
+		refresh: function () { hookHighcharts(); scanTables(); enhanceFolds(); },
 		stamp: stamp
 	};
 
 	hookHighcharts();
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', function () { hookHighcharts(); scanTables(); enhanceFilters(); watch(); });
+		document.addEventListener('DOMContentLoaded', function () { hookHighcharts(); scanTables(); enhanceFilters(); enhanceFolds(); watch(); });
 	} else {
 		enhanceFilters();
+		enhanceFolds();
 		watch();
 	}
 })(window, document);

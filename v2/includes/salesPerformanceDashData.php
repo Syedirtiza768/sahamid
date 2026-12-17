@@ -264,6 +264,20 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 
 	if ($chartsOnly) return ['rows' => $rows, 'people' => array_map(function ($name) { return [(string)$name]; }, array_keys($people)), 'errors' => $errors];
 
+	/* ------------------------------------------------------------ brand split and customers (dashboard) */
+	$brands = null;
+	$customers = null;
+	if ($dashboardRules) {
+		$quoteNos = [];
+		$caseRefs = [];
+		foreach ($rows as $r) {
+			if ($r[2] === 'q' || $r[2] === 'rq') $quoteNos[(int)preg_replace('/#.*$/', '', $r[5])] = true;
+			if ($r[2] !== 'enq' && $r[2] !== 'fu' && $r[6] !== '') $caseRefs[$r[6]] = true;
+		}
+		$brands = sdBrandMix($db, array_keys($quoteNos), $errors);
+		$customers = sdCaseCustomers($db, array_keys($caseRefs), $errors);
+	}
+
 	/* ------------------------------------------------------------ teams */
 	$teamMap = poTeamMap($db, $errors);
 	$teams = array_values($teamMap['teams']);
@@ -323,5 +337,65 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 		'adjustments' => $adjustments,
 		'notes' => $notes,
 		'errors' => $errors,
+		'brands' => $brands,
+		'customers' => $customers,
 	];
+}
+
+/**
+ * Each quotation's first-option line value split by brand (stockmaster.brand -> manufacturers, the brand the
+ * Brandwise Sales Director report uses), sent as shares of the quotation's line total. The page multiplies a
+ * quotation's dashboard value (valuation filter, exclusions) by these shares, so the brands add up to the
+ * quotation value. A quick quotation has no item lines, so it has no split.
+ * Returns ['names' => [id => name], 'mix' => [orderno => [brandId, share, brandId, share, ...]]]; brand 0 = none.
+ */
+function sdBrandMix($db, array $orderNos, array &$errors) {
+	$mix = [];
+	$used = [];
+	$orderNos = array_values(array_filter(array_map('intval', $orderNos)));
+	foreach (array_chunk($orderNos, 1000) as $chunk) {
+		$byOrder = [];
+		foreach (poRows($db, "SELECT d.orderno o, COALESCE(sm.brand, 0) b,
+				SUM(CAST(d.unitprice AS DECIMAL(24,6)) * (1 - CAST(d.discountpercent AS DECIMAL(30,8))) * CAST(d.quantity AS DECIMAL(24,6)) * CAST(op.quantity AS DECIMAL(24,6))) v
+			FROM salesorderdetails d
+			INNER JOIN salesorderoptions op ON op.orderno = d.orderno AND op.lineno = d.orderlineno AND op.optionno = 0
+			LEFT JOIN stockmaster sm ON sm.stockid = d.stkcode
+			WHERE d.lineoptionno = 0 AND d.orderno IN (" . implode(',', $chunk) . ")
+			GROUP BY d.orderno, COALESCE(sm.brand, 0)", 'Quotation value by brand', $errors) as $r) {
+			if ((float)$r['v'] > 0) $byOrder[(int)$r['o']][(int)$r['b']] = (float)$r['v'];
+		}
+		foreach ($byOrder as $o => $parts) {
+			$total = array_sum($parts);
+			if ($total <= 0) continue;
+			arsort($parts);
+			$flat = [];
+			foreach ($parts as $b => $v) {
+				$flat[] = $b;
+				$flat[] = round($v / $total, 5);
+				$used[$b] = true;
+			}
+			$mix[(string)$o] = $flat;
+		}
+	}
+	$names = [];
+	$ids = array_filter(array_keys($used));
+	if ($ids) {
+		foreach (poRows($db, "SELECT manufacturers_id id, manufacturers_name n FROM manufacturers WHERE manufacturers_id IN (" . implode(',', array_map('intval', $ids)) . ")", 'Brand names', $errors) as $r) {
+			$names[(string)$r['id']] = trim(html_entity_decode((string)$r['n'], ENT_QUOTES, 'UTF-8'));
+		}
+	}
+	return ['names' => (object)$names, 'mix' => (object)$mix];
+}
+
+/** Customer name of each sales case, so document lists can say who the document is for. */
+function sdCaseCustomers($db, array $refs, array &$errors) {
+	$out = [];
+	foreach (array_chunk($refs, 1000) as $chunk) {
+		$in = implode(',', array_map(function ($ref) use ($db) { return "'" . sdEsc($db, $ref) . "'"; }, $chunk));
+		foreach (poRows($db, "SELECT sc.salescaseref c, dm.name n FROM salescase sc INNER JOIN debtorsmaster dm ON dm.debtorno = sc.debtorno
+			WHERE sc.salescaseref IN ($in)", 'Customer names', $errors) as $r) {
+			$out[(string)$r['c']] = trim(html_entity_decode((string)$r['n'], ENT_QUOTES, 'UTF-8'));
+		}
+	}
+	return (object)$out;
 }

@@ -45,6 +45,7 @@
         });
     };
     var plotInstances = [];
+    var placedCards = [];
     var active;
     var detail = { metric: 'open', cutoff: null, team: 'all' };
     var recordRequest;
@@ -82,8 +83,14 @@
     function openEnquiries(metric, cutoff, team, buckets, teams) {
         detail = { metric: metric, cutoff: cutoff, team: String(team) };
         renderEnquiries(buckets, teams);
+        reveal(document.getElementById('sr-enquiries'));
         document.getElementById('sr-enquiries').scrollIntoView({ block: 'start' });
         document.getElementById('sr-enquiry-title').focus({ preventScroll: true });
+    }
+
+    // A page that folds its sections away (UIKit .uk-fold) opens the ones around a drill-down first.
+    function reveal(node) {
+        if (window.UIKit && window.UIKit.reveal) window.UIKit.reveal(node);
     }
 
     function hideRecords() {
@@ -148,6 +155,7 @@
             escape(metric === 'ar' ? 'As of ' + bucket.to : dateLabel(bucket)) + ' · ' + format(chartValue) + '</p>' +
             '<div class="sr-record-results" aria-busy="true"><p class="sr-message" role="status">Loading records…</p></div>';
         host.hidden = false;
+        reveal(host);
         host.scrollIntoView({ block: 'start' });
         host.querySelector('h3').focus({ preventScroll: true });
 
@@ -288,14 +296,19 @@
         plotInstances = [];
         var grid = document.getElementById('sr-grid');
         grid.replaceChildren();
+        placedCards.forEach(function (card) { card.remove(); });
+        placedCards = [];
         metrics.forEach(function (entry) {
             var metric = entry[0];
             var financial = amountMetrics.has(metric);
             var toText = (financial ? money : whole).format;
             var card = document.createElement('section');
             card.className = 'sr-card';
+            card.setAttribute('data-metric', metric);
             card.innerHTML = '<h3>' + escape(entry[1]) + '</h3><p>' + escape(entry[2]) + '</p>';
-            grid.appendChild(card);
+            // options.place(metric, card) lets a page put a chart in its own section; it returns true when it did.
+            if (active.place && active.place(metric, card)) placedCards.push(card);
+            else grid.appendChild(card);
             if (active.data.unavailable.indexOf(metric) >= 0 || !buckets.length) {
                 card.insertAdjacentHTML('beforeend', '<p class="sr-message">Data unavailable for this report.</p>');
                 return;
@@ -355,12 +368,13 @@
         renderEnquiries(buckets, teams);
     }
 
-    window.renderSalesReportCharts = function (data, root, hidden) {
+    window.renderSalesReportCharts = function (data, root, hidden, options) {
         var hiddenTeams = Object.keys(hidden || {}).filter(function (name) { return hidden[name]; }).sort();
         var selection = JSON.stringify(hiddenTeams);
         if (active && active.data === data && active.selection === selection) return;
         configure(data);
-        active = { data: data, root: root, hidden: Object.fromEntries(hiddenTeams.map(function (name) { return [name, true]; })), selection: selection };
+        active = { data: data, root: root, hidden: Object.fromEntries(hiddenTeams.map(function (name) { return [name, true]; })), selection: selection,
+            place: options && options.place };
         document.getElementById('sr-grain').onchange = render;
         render();
     };
