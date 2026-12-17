@@ -1,48 +1,19 @@
 <?php
-include_once __DIR__ . '/db_config.php';
-
-	if(!isset($_GET['start']) || !isset($_GET['end'])){
-	    echo json_encode([]);
-	    return;
-	}
-
-	$db=mysqli_connect(SAHAMID_DB_HOST, SAHAMID_DB_USER, SAHAMID_DB_PASSWORD,'sahamid');
-	ini_set('max_execution_time', 180); //120 seconds
-
-	$start = $_GET['start'];
-	$end = $_GET['end'];
-	$salesPerson = isset($_GET['slps']) ? $_GET['slps']:"";
-	$customer = isset($_GET['cus']) ? $_GET['cus']: "";
-	$customertype = isset($_GET['customertype']) ? $_GET['customertype']: "";
-
-
-	if($customertype == "All" || $customertype == "0"){
-		$customertype = 'debtortype.typename LIKE "%%"';
-	} else {
-		$customertype = explode(',', $customertype);
-		foreach ($customertype as $values) {
-		$customertypes[] = 'debtortype.typename = "' . $values . '" OR';
-	}
-	$customertype = implode(' ', $customertypes);
-	$customertype = substr($customertype, 0, -2);
-}
-	
-	if($salesPerson == "All" || $salesPerson == "0"){
-		$salesPerson = 'salescase.salesman LIKE "%%"';
-		$salesman = 'salesman.salesmanname LIKE "%%"';
-	} else {
-		$salesPerson = explode(',',$salesPerson);
-	foreach ($salesPerson as $values) {
-		$salesPersons[] = 'salescase.salesman = "' . $values . '" OR';
-		$salesman[] = 'salesman.salesmanname = "' . $values . '" OR';
-	}
-	$salesPerson = implode(' ', $salesPersons);
-	$salesman = implode(' ', $salesman);
-	$salesPerson = substr($salesPerson, 0, -2);
-	$salesman = substr($salesman, 0, -2);
-	}
-
-
+/**
+ * JSON rows for popipeline.php. Signed-in users who may open popipeline.php only (its security token
+ * and the popipeline permission); dates are validated and every filter value is escaped.
+ * See includes/directorAnalysisAjax.inc.
+ */
+$PageSecurity = 0; // this script has no scripts row; token 0 is held by every role, the page's own gates follow
+include('includes/session.inc');
+include_once('includes/directorAnalysisAjax.inc');
+$f = directorAjaxStart($db, 'popipeline.php', 'popipeline', 180);
+$start = $f['start'];
+$end = $f['end'];
+$salesPerson = $f['salesPerson'];
+$salesman = $f['salesman'];
+$customertype = $f['customertype'];
+$customer = $f['customer'];
 
 	$opportunitypipeline = [];
 

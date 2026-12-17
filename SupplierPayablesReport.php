@@ -153,6 +153,7 @@ if ($filters['view'] === 'suppliers') {
 } elseif ($filters['view'] === 'payments') {
 	$paymentRows = SP_ReportRunRows($db, SP_ReportGetPayments($db, $filters, $pageSize, $offset), _('Could not retrieve payment details'));
 	$paymentCount = SP_ReportCountPayments($db, $filters);
+	$paymentTimeStats = SP_ReportGetPaymentTimeStats($db, $filters);
 }
 
 $supplierDetail = null;
@@ -427,6 +428,27 @@ if ($filters['view'] === 'payments') {
 	$timingAllUrl = SP_ReportPageUrl($baseUrl, $filters, array('view' => 'payments', 'payment_timing' => 'all', 'page' => 1));
 	echo '</section><section class="sp-panel uk-skin-card"><h2 class="uk-skin-title">' . _('Payment timing') . '</h2><p class="sp-panel-caption">' . _('Timing is measured on recorded allocations from invoice date to payment date; click a result to inspect matching payments.') . '</p><div class="sp-drawer-stats"><a class="sp-drawer-stat sp-drill-stat" href="' . $earlyUrl . '"><span>' . _('Early') . '</span><strong>' . SP_ReportPageAmount($summary['early_paid'], $companyDecimals, $companyCurrency) . '</strong></a><a class="sp-drawer-stat sp-drill-stat" href="' . $onTimeUrl . '"><span>' . _('On time') . '</span><strong>' . SP_ReportPageAmount($summary['on_time_paid'], $companyDecimals, $companyCurrency) . '</strong></a><a class="sp-drawer-stat sp-drill-stat" href="' . $lateUrl . '"><span>' . _('Late') . '</span><strong>' . SP_ReportPageAmount($summary['late_paid'], $companyDecimals, $companyCurrency) . '</strong></a><a class="sp-drawer-stat sp-drill-stat" href="' . $timingAllUrl . '"><span>' . _('Average days') . '</span><strong>' . ($summary['average_payment_days'] === null ? '—' : number_format($summary['average_payment_days'], 1)) . '</strong></a></div><p class="sp-panel-caption">' . _('Payments without a linked allocation are included in payment totals but not in timing rates.') . '</p></section></div>';
 	echo SP_ReportPageDonutGrid($spDonuts, array('sp-donut-method', 'sp-donut-timing', 'sp-donut-currency'));
+	// Payment time by supplier: mean, median and spread of days from invoice date to payment date.
+	$ptDays = function ($v) { return $v === null ? '—' : number_format((float)$v, 1); };
+	$ptAll = $paymentTimeStats['all'];
+	echo '<section class="sp-panel uk-skin-card"><div class="sp-toolbar"><div><h2 class="uk-skin-title">' . _('Payment time by supplier') . '</h2><p class="sp-panel-caption">' .
+		_('Days from invoice date to payment date for each linked payment (one invoice settled by one payment is one observation), payments') . ' ' . SP_ReportH($filters['payment_from']) . ' → ' . SP_ReportH($filters['payment_to']) . '. ' .
+		_('Mean, median and standard deviation (population) treat every payment equally; the value-weighted mean weights by amount, the same basis as Average payment time above. Negative days are payments made before the invoice date.') . '</p></div></div>';
+	if ($ptAll['count'] === 0) {
+		echo '<p class="sp-empty">' . _('No linked payments for these filters.') . '</p>';
+	} else {
+		echo '<div style="overflow:auto;max-height:560px"><table class="sp-list uk-skin-table sp-summary-table" id="sp-payment-time"><thead><tr><th>' . _('Supplier') . '</th><th class="number">' . _('Payments') . '</th><th class="number">' . _('Amount paid') . '</th><th class="number">' . _('Mean days') . '</th><th class="number">' . _('Median days') . '</th><th class="number">' . _('Std dev (days)') . '</th><th class="number">' . _('Value-weighted mean') . '</th><th class="number">' . _('Fastest') . '</th><th class="number">' . _('Slowest') . '</th></tr></thead><tbody>';
+		foreach ($paymentTimeStats['suppliers'] as $row) {
+			echo '<tr><td><a href="' . SP_ReportPageUrl($baseUrl, $filters, array('supplier_detail' => $row['supplierid'])) . '">' . SP_ReportH($row['suppname']) . '</a><br><span class="sp-subtle">' . SP_ReportH($row['supplierid']) . '</span></td>' .
+				'<td class="number">' . number_format($row['count']) . '</td><td class="number">' . SP_ReportPageAmount($row['amount'], $companyDecimals, $companyCurrency) . '</td>' .
+				'<td class="number">' . $ptDays($row['mean']) . '</td><td class="number">' . $ptDays($row['median']) . '</td><td class="number">' . $ptDays($row['stdev']) . '</td>' .
+				'<td class="number">' . $ptDays($row['weighted_mean']) . '</td><td class="number">' . number_format($row['min']) . '</td><td class="number">' . number_format($row['max']) . '</td></tr>';
+		}
+		echo '</tbody><tfoot><tr><th>' . _('All suppliers') . '</th><th class="number">' . number_format($ptAll['count']) . '</th><th class="number">' . SP_ReportPageAmount($ptAll['amount'], $companyDecimals, $companyCurrency) . '</th>' .
+			'<th class="number">' . $ptDays($ptAll['mean']) . '</th><th class="number">' . $ptDays($ptAll['median']) . '</th><th class="number">' . $ptDays($ptAll['stdev']) . '</th><th class="number">' . $ptDays($ptAll['weighted_mean']) . '</th>' .
+			'<th class="number">' . number_format($ptAll['min']) . '</th><th class="number">' . number_format($ptAll['max']) . '</th></tr></tfoot></table></div>';
+	}
+	echo '</section>';
 	echo '<section class="sp-panel uk-skin-card"><div class="sp-toolbar"><div><h2 class="uk-skin-title">' . _('Payment detail') . '</h2><p class="sp-panel-caption">' . (int)$paymentCount . ' ' . _('records') . '</p></div></div><div style="overflow:auto"><table class="sp-list uk-skin-table"><thead><tr><th>' . _('Payment') . '</th><th>' . _('Supplier') . '</th><th>' . _('Payment date') . '</th><th class="number">' . _('Amount') . '</th><th>' . _('Currency') . '</th><th>' . _('Method') . '</th><th>' . _('Payment reference') . '</th><th>' . _('Bank account') . '</th><th>' . _('Status') . '</th><th>' . _('Project / job') . '</th></tr></thead><tbody>';
 	if (count($paymentRows) === 0) echo '<tr><td colspan="10" class="sp-empty">' . _('No payments match these filters.') . '</td></tr>';
 	foreach ($paymentRows as $row) {

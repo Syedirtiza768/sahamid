@@ -1,28 +1,19 @@
 <?php
-include_once __DIR__ . '/db_config.php';
-
-	if(!isset($_GET['start']) || !isset($_GET['end'])){
-	    echo json_encode([]);
-	    return;
-	}
-
-	$db=mysqli_connect(SAHAMID_DB_HOST, SAHAMID_DB_USER, SAHAMID_DB_PASSWORD,'sahamid');
-	ini_set('max_execution_time', 180); //120 seconds
-
-	$start = $_GET['start'];
-	$end = $_GET['end'];
-	$salesPerson = isset($_GET['slps']) ? $_GET['slps']:"";
-	$customer = isset($_GET['cus']) ? $_GET['cus']: "";
-
-	$salesPerson = explode(',',$salesPerson);
-	foreach ($salesPerson as $values) {
-	$salesPersons[] = 'salescase.salesman = "'.$values.'" OR';
-	$salesman[] = 'salesman.salesmanname = "'.$values.'" OR';
-	}
-	$salesPerson = implode(' ', $salesPersons);
-	$salesman = implode(' ', $salesman);
-$salesPerson = substr($salesPerson, 0, -2);
-$salesman = substr($salesman, 0, -2);
+/**
+ * JSON rows for closedcases.php. Signed-in users who may open closedcases.php only (its security token
+ * and the closedcases permission); dates are validated and every filter value is escaped.
+ * See includes/directorAnalysisAjax.inc.
+ */
+$PageSecurity = 0; // this script has no scripts row; token 0 is held by every role, the page's own gates follow
+include('includes/session.inc');
+include_once('includes/directorAnalysisAjax.inc');
+$f = directorAjaxStart($db, 'closedcases.php', 'closedcases', 180);
+$start = $f['start'];
+$end = $f['end'];
+$salesPerson = $f['salesPerson'];
+$salesman = $f['salesman'];
+$customertype = $f['customertype'];
+$customer = $f['customer'];
 
 	$opportunitypipeline = [];
 
@@ -47,6 +38,7 @@ $salesman = substr($salesman, 0, -2);
 	 GROUP BY salesorders.salescaseref';
 
 	$result = mysqli_query($db,$SQL);
+	if (!$result) { http_response_code(500); echo json_encode([]); return; }
 
 	$quotationvaluereports = [];
 
@@ -75,6 +67,7 @@ $salesman = substr($salesman, 0, -2);
 	 GROUP BY ocs.salescaseref';
 
 	$result = mysqli_query($db,$SQL);
+	if (!$result) { http_response_code(500); echo json_encode([]); return; }
 
 	$ocvaluereports = [];
 
@@ -101,6 +94,7 @@ $salesman = substr($salesman, 0, -2);
 	 GROUP BY dcs.salescaseref';
 
 	$result = mysqli_query($db,$SQL);
+	if (!$result) { http_response_code(500); echo json_encode([]); return; }
 
 	$dcvaluereports = [];
 
@@ -123,6 +117,7 @@ $salesman = substr($salesman, 0, -2);
 			AND salescase.closed=0';
 
 	$result = mysqli_query($db,$SQL);
+	if (!$result) { http_response_code(500); echo json_encode([]); return; }
 
 	while($row = mysqli_fetch_assoc($result)){
 

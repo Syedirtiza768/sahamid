@@ -557,6 +557,96 @@ function SP_ReportGetPaymentTiming($db, $filters) {
 	return SP_ReportRunRows($db, $sql, _('Could not retrieve supplier payment timing'));
 }
 
+/**
+ * Payment time per supplier: days from invoice date to payment date for every linked payment
+ * allocation in scope (one invoice settled by one payment is one observation), with the same joins,
+ * filters and payment date as SP_ReportGetPaymentTiming.
+ *
+ * Returns array('suppliers' => rows sorted by amount paid, 'all' => the same figures over every supplier).
+ * Each row: supplierid, suppname, count, amount, mean, median, stdev (population), weighted_mean
+ * (weighted by amount: the basis of the "Average payment time" figure), min, max.
+ */
+function SP_ReportPaymentTimeStatsOf($days, $amounts) {
+	$n = count($days);
+	if ($n === 0) {
+		return array('count' => 0, 'amount' => 0, 'mean' => null, 'median' => null, 'stdev' => null, 'weighted_mean' => null, 'min' => null, 'max' => null);
+	}
+	$sum = array_sum($days);
+	$mean = $sum / $n;
+	$sorted = $days;
+	sort($sorted);
+	$h = intdiv($n, 2);
+	$median = $n % 2 ? $sorted[$h] : ($sorted[$h - 1] + $sorted[$h]) / 2;
+	$sq = 0;
+	foreach ($days as $d) {
+		$sq += ($d - $mean) * ($d - $mean);
+	}
+	$amount = array_sum($amounts);
+	$weighted = 0;
+	foreach ($days as $i => $d) {
+		$weighted += $d * $amounts[$i];
+	}
+	return array(
+		'count' => $n,
+		'amount' => $amount,
+		'mean' => $mean,
+		'median' => $median,
+		'stdev' => sqrt($sq / $n),
+		'weighted_mean' => $amount > 0 ? $weighted / $amount : null,
+		'min' => $sorted[0],
+		'max' => $sorted[$n - 1],
+	);
+}
+
+function SP_ReportGetPaymentTimeStats($db, $filters) {
+	$reversal = SP_ReportReversalPredicate($db, 'p');
+	$invoiceReversal = SP_ReportReversalPredicate($db, 'i');
+	$paymentDateExpr = SP_ReportPaymentDateExpression('p');
+	$invoiceDueDateExpr = SP_ReportDueDateExpression('i', 'pt');
+	$sql = "SELECT i.supplierno, s.suppname,
+			a.amt/NULLIF(i.rate,0) AS amount,
+			DATEDIFF(" . $paymentDateExpr . ",i.trandate) AS days
+		FROM suppallocs AS a
+		INNER JOIN supptrans AS p ON p.id=a.transid_allocfrom AND p.type=22
+		INNER JOIN supptrans AS i ON i.id=a.transid_allocto AND i.type IN (20,21,23,601)
+		INNER JOIN suppliers AS s ON s.supplierid=i.supplierno
+		LEFT JOIN paymentterms AS pt ON pt.termsindicator=s.paymentterms
+		" . SP_ReportPaymentJoin('p') . "
+		WHERE a.datealloc <= " . SP_ReportSqlQuote($filters['as_of']) . $reversal . $invoiceReversal .
+		SP_ReportSupplierWhere($filters, 's') .
+		SP_ReportDimensionWhere($filters, 'p') .
+		SP_ReportPaymentWhere($filters, 'p', false) .
+		SP_ReportPaymentTimingCondition($filters, $paymentDateExpr, $invoiceDueDateExpr);
+	$rows = SP_ReportRunRows($db, $sql, _('Could not retrieve supplier payment times'));
+	$bySupplier = array();
+	$allDays = array();
+	$allAmounts = array();
+	foreach ($rows as $row) {
+		if ($row['days'] === null || $row['amount'] === null) {
+			continue;
+		}
+		$key = $row['supplierno'];
+		if (!isset($bySupplier[$key])) {
+			$bySupplier[$key] = array('name' => $row['suppname'], 'days' => array(), 'amounts' => array());
+		}
+		$bySupplier[$key]['days'][] = (float)$row['days'];
+		$bySupplier[$key]['amounts'][] = (float)$row['amount'];
+		$allDays[] = (float)$row['days'];
+		$allAmounts[] = (float)$row['amount'];
+	}
+	$suppliers = array();
+	foreach ($bySupplier as $id => $group) {
+		$stats = SP_ReportPaymentTimeStatsOf($group['days'], $group['amounts']);
+		$stats['supplierid'] = $id;
+		$stats['suppname'] = $group['name'];
+		$suppliers[] = $stats;
+	}
+	usort($suppliers, function ($a, $b) {
+		return $b['amount'] == $a['amount'] ? strcmp($a['suppname'], $b['suppname']) : ($b['amount'] < $a['amount'] ? -1 : 1);
+	});
+	return array('suppliers' => $suppliers, 'all' => SP_ReportPaymentTimeStatsOf($allDays, $allAmounts));
+}
+
 function SP_ReportGetSummary($db, $filters) {
 	$balanceExpr = SP_ReportBalanceExpression($filters, 'st');
 	$dueDateExpr = SP_ReportDueDateExpression('st', 'pt');

@@ -114,15 +114,15 @@
 		</tr>
 		<tr>
 			<?php 
-				if(isset($_POST['customer']) && $_POST['customer'] != ""){
-					echo '<td>Customer: '.$_POST['customer'].'</td></tr><tr>';
+				if(isset($_POST['customer']) && $_POST['customer'] != "" && $_POST['customer'] != "0"){
+					echo '<td>Customer: '.htmlspecialchars($_POST['customer'], ENT_QUOTES, 'UTF-8').'</td></tr><tr>';
 				}
 				
 				if(isset($_POST['customertype']) && $_POST['customertype'] != "0"){
-					echo '<td>Customer Type: '.$_POST['customertype'].'</td></tr><tr>';
+					echo '<td>Customer Type: '.htmlspecialchars($_POST['customertype'], ENT_QUOTES, 'UTF-8').'</td></tr><tr>';
 				}
-				if(isset($_POST['salesperson'])  && $_POST['customertype'] != "0"){
-					echo '<td>Sales Person: '.$_POST['salesperson'].'</td></tr>';
+				if(isset($_POST['salesperson']) && $_POST['salesperson'] != "0"){
+					echo '<td>Sales Person: '.htmlspecialchars($_POST['salesperson'], ENT_QUOTES, 'UTF-8').'</td></tr>';
 				}
 			?>
 		</tr>
@@ -163,6 +163,15 @@
 	
 	include('erp/includes/footer.php'); 
 
+// The table's data address, with every filter value URL-encoded (names with & or spaces stay intact).
+$closedCasesAjax = json_encode('closedcasesajax.php?' . http_build_query(array(
+	'start' => isset($_POST['startdate']) ? $_POST['startdate'] : '',
+	'end' => isset($_POST['enddate']) ? $_POST['enddate'] : '',
+	'cus' => isset($_POST['customer']) ? $_POST['customer'] : '',
+	'customertype' => isset($_POST['customertype']) ? $_POST['customertype'] : '',
+	'slps' => isset($_POST['salesperson']) ? $_POST['salesperson'] : '',
+)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
 if ($_SESSION['AccessLevel'] == 10 OR $_SESSION['AccessLevel'] == 22 OR $_SESSION['AccessLevel'] == 23)
 {
 echo'
@@ -173,7 +182,7 @@ $(document).ready(function() {
 		"processing": true,
 		"sAjaxDataProp":"",
 		 "lengthMenu": [[10, 25, 50,100, -1], [10, 25, 50,100, "All"]],
-		"ajax": "closedcasesajax.php?start='.$_POST["startdate"].'&end='.$_POST["enddate"].'&cus='.$_POST['customer'].'&customertype='.$_POST['customertype'].'&slps='.$_POST['salesperson'].'",
+		"ajax": '.$closedCasesAjax.',
 		"dom": \'Blfrtip\',
         "buttons": [
             \'copyHtml5\',
@@ -214,7 +223,7 @@ $(document).ready(function() {
 		"processing": true,
 		"sAjaxDataProp":"",
 		 "lengthMenu": [[10, 25, 50,100], [10, 25, 50,100]],
-		"ajax": "closedcasesajax.php?start='.$_POST["startdate"].'&end='.$_POST["enddate"].'&cus='.$_POST['customer'].'&customertype='.$_POST['customertype'].'&slps='.$_POST['salesperson'].'",	
+		"ajax": '.$closedCasesAjax.',	
 		      "dom": \'Blfrtip\',
         "buttons": [
             \'copyHtml5\',
@@ -258,7 +267,7 @@ $(document).ready(function() {
 		"processing": true,
 		"sAjaxDataProp":"",
 		 "lengthMenu": [[10, 25, 50,100, -1], [10, 25, 50,100, "All"]],
-		"ajax": "closedcasesajax.php?start='.$_POST["startdate"].'&end='.$_POST["enddate"].'&cus='.$_POST['customer'].'&customertype='.$_POST['customertype'].'&slps='.$_POST['salesperson'].'",	
+		"ajax": '.$closedCasesAjax.',	
 		    "dom": \'Bfrtip\',
         buttons: [
          
