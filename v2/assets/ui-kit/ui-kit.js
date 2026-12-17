@@ -555,6 +555,10 @@
 	 */
 	function closeDrawer() {
 		if (!drawerState) { return; }
+		var state = drawerState;
+		// An element shown in the drawer (opts.content) goes back to where it came from.
+		if (state.content && state.mark && state.mark.parentNode) { state.mark.parentNode.insertBefore(state.content, state.mark); state.mark.remove(); }
+		if (state.onClose) { try { state.onClose(); } catch (e) {} }
 		drawerState.panel.remove();
 		drawerState.back.remove();
 		document.body.classList.remove('uk-has-drawer');
@@ -567,6 +571,8 @@
 		closeDrawer();
 		opts = opts || {};
 		var cols = opts.columns || [], rows = opts.rows || [], num = {};
+		// opts.content: an element of the page to show in the drawer instead of a table; it is put back on close.
+		var content = opts.content && opts.content.nodeType === 1 ? opts.content : null;
 		(opts.numeric || []).forEach(function (i) { num[i] = true; });
 		var back = document.createElement('div');
 		back.className = 'uk-backdrop uk-drawer-backdrop';
@@ -580,7 +586,7 @@
 			(opts.total ? '<div class="uk-drawer-total">' + esc(opts.total) + '</div>' : '') +
 			'<button type="button" class="uk-drawer-close" aria-label="Close" title="Close (Esc)">×</button></header>' +
 			'<div class="uk-drawer-body">' + (opts.note ? '<p class="uk-drawer-note">' + esc(opts.note) + '</p>' : '') +
-			(rows.length ? '<div class="uk-drawer-count">' + rows.length.toLocaleString('en-US') + ' record' + (rows.length === 1 ? '' : 's') + '</div>' +
+			(content ? '' : rows.length ? '<div class="uk-drawer-count">' + rows.length.toLocaleString('en-US') + ' record' + (rows.length === 1 ? '' : 's') + '</div>' +
 				'<div class="table-responsive"><table class="uk-table uk-drawer-table"><thead><tr>' + cols.map(function (c, i) { return '<th' + (num[i] ? ' class="uk-num"' : '') + '>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
 				rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td' + (num[i] ? ' class="uk-num"' : '') + '>' + (c && typeof c === 'object' && 'html' in c ? c.html : esc(c == null ? '' : (typeof c === 'number' ? c.toLocaleString('en-US', { maximumFractionDigits: 2 }) : decode(c)))) + '</td>'; }).join('') + '</tr>'; }).join('') +
 				'</tbody></table></div>'
@@ -590,10 +596,16 @@
 		document.body.appendChild(back);
 		document.body.appendChild(panel);
 		document.body.classList.add('uk-has-drawer');
-		drawerState = { panel: panel, back: back, returnFocus: document.activeElement };
+		drawerState = { panel: panel, back: back, returnFocus: document.activeElement, onClose: opts.onClose || null };
+		if (content) {
+			var mark = document.createComment('uk-drawer-content');
+			if (content.parentNode) { content.parentNode.insertBefore(mark, content); drawerState.mark = mark; }
+			drawerState.content = content;
+			panel.querySelector('.uk-drawer-body').appendChild(content);
+		}
 		back.addEventListener('click', closeDrawer);
 		panel.querySelector('.uk-drawer-close').addEventListener('click', closeDrawer);
-		var table = panel.querySelector('table');
+		var table = content ? null : panel.querySelector('table');
 		if (table) {
 			// Download the drawer's records with the same header lines as every export.
 			var bar = document.createElement('div');
@@ -913,7 +925,7 @@
 		attachVisual: attachVisual,
 		/** 3D donut with click-through: UIKit.donut3d(element, { data, format, onSlice }). */
 		donut3d: donut3d,
-		/** Records panel: UIKit.drawer({ title, subtitle, total, columns, rows, numeric }). */
+		/** Records panel: UIKit.drawer({ title, subtitle, total, columns, rows, numeric }), or { title, content: element, onClose } to show part of the page. */
 		drawer: drawer,
 		closeDrawer: closeDrawer,
 		sliceDrawer: sliceDrawer,

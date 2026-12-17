@@ -212,7 +212,10 @@ function sdFoldClose() { echo '</div></section>'; }
 	.sd-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-bottom: 10px; }
 	.sd-slot.sd-slot-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.sd-slot:empty { display: none; }
-	.sd-records-host .sr-drill { margin: 4px 0 12px; }
+	.sd-quick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; background: #fff; border: 1px dashed #c3ceda; border-radius: 10px; padding: 9px 12px; margin: 4px 0 8px; font-size: 12.5px; color: var(--sd-ink-2); }
+	.sd-quick:empty { display: none; }
+	.sd-quick .btn { margin-left: auto; }
+	.sd-enq-actions { margin: 0 0 10px; }
 	.sd-docs-more { margin: 2px 0 10px; }
 	.sd-fine { font-size: 12px; color: var(--sd-muted); margin: 6px 0 10px; }
 	#sd-app.sd-printing .sd-ov-panel[hidden], #sd-app.sd-printing .uk-fold-body[hidden] { display: block !important; }
@@ -304,12 +307,12 @@ function sdFoldClose() { echo '</div></section>'; }
 				$ovPanels = [
 					'q' => ['Quotations', '#1976d2', [
 						['ov-q-trend', 'Quotation value by week', true, '<div id="ov-c-q" class="sd-chart"></div>'],
-						['ov-q-brand', 'Quotation value by brand', true, '<div id="ov-brand" class="sd-donut"></div><p class="sd-fine">A quotation’s value is split across brands by its first-option item lines (each item’s brand in the item master). Quick quotations have no item lines. Click a slice to see the quotations behind it.</p>'],
+						['ov-q-brand', 'Quotation value by brand', true, '<div class="sd-quick" id="ov-quick"></div><div id="ov-brand" class="sd-donut"></div><p class="sd-fine">The split of value quoted with stock items, by each item’s brand in the item master (first option). Quick quotations are typed without stock items, so they have no brand and are shown separately above. Click a slice to see the quotations behind it.</p>'],
 						['ov-q-enq', 'Enquiries received and not yet answered', true, '<div class="sd-slot sd-slot-2" data-sr-slot="enq new"></div>'
+							. '<p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" id="ov-enq-open"><i class="fa fa-list" aria-hidden="true"></i> Unanswered enquiry cases <span id="ov-enq-count"></span></button></p>'
 							. '<section class="uk-fold" data-uk-fold="ov-q-enq-more"><button type="button" class="uk-fold-head"><span class="uk-fold-title">More enquiry measures</span><span class="uk-fold-sum" id="ov-q-enq-more-sum">Unanswered including earlier enquiries · on closed cases</span></button>'
 							. '<div class="uk-fold-body"><div class="sd-slot sd-slot-2" data-sr-slot="open closed"></div></div></section>'],
-						['ov-q-cases', 'Unanswered enquiry cases', false, '<div id="ov-enq-host"></div>'],
-						['ov-q-team', 'Quotation value by team', false, '<div class="sd-slot" data-sr-slot="quote"></div>'],
+						['ov-q-team', 'Quotation value by team', false, '<div id="ov-q-team-c" class="sd-chart"></div><p class="sd-fine">The same quotations and values as the Quotation value figure, by the salesperson’s team. Click a bar to see its quotations.</p>'],
 						['ov-q-docs', 'Quotations, largest first', false, '<div id="ov-docs-q"></div>'],
 					]],
 					'po' => ['Purchase orders received', '#13a073', [
@@ -337,7 +340,6 @@ function sdFoldClose() { echo '</div></section>'; }
 						<button type="button" class="sd-ov-close" data-close aria-label="Close <?php echo strtolower($panel[0]); ?> details" title="Close">&times;</button>
 					</header>
 					<?php foreach ($panel[2] as $fold) { sdFoldOpen($fold[0], $fold[1], $fold[2]); echo $fold[3]; sdFoldClose(); } ?>
-					<div class="sd-records-host"></div>
 				</section>
 				<?php } ?>
 				<div id="sd-sr-src" hidden><?php include __DIR__ . '/includes/salesReportCharts.php'; ?></div>
@@ -488,7 +490,7 @@ function sdFoldClose() { echo '</div></section>'; }
 					<tbody>
 						<tr><td class="sd-left">Enquiry</td><td class="sd-left">A recorded “enquiry received” event, else the sales case’s enquiry date (opening date when blank)</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Quotation</td><td class="sd-left">Each saved quotation by its date, first option only. The quotation the ERP makes by itself when a DC is saved on a case with no quotation is not counted. Value without GST by the quotation’s GST setting (the value-basis filter decides what to do when it is not set), less any approved exclusion. A revision is counted separately unless the filter says otherwise.</td><td class="sd-left">Commercial Performance Report</td></tr>
-						<tr><td class="sd-left">Quotation value by brand</td><td class="sd-left">Each quotation’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master. Lines whose item has no brand are shown as “Items with no brand”; quick quotations, which have no item lines, as “Quotations without item lines”. The brands add up to the quotation value.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr>
+						<tr><td class="sd-left">Quotation value by brand</td><td class="sd-left">Each quotation’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master. Lines whose item has no brand are shown as “Items with no brand”. Quick quotations are typed without stock items, so they have no brand: they are left out of the split and shown separately with their value and count. The brands plus the quick quotations add up to the quotation value.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr>
 						<tr><td class="sd-left">PO received</td><td class="sd-left">Each order confirmation (OC), one per customer PO, by its OC date: the day the OC was made, or the date set on it (for example a backdated OC; every change is logged with a reason). Value = the OC’s current value (first option, without GST), so an edited OC stays on its original date. OCs with no priced lines are left out. An OC the ERP made by itself for a direct DC (a DC saved on a case with no quotation) counts only when the case has a PO file. A PO with no OC yet is counted once its OC is made.</td><td class="sd-left">OC documents on the sales case</td></tr>
 						<tr><td class="sd-left">Posted invoice</td><td class="sd-left">Posted, unreversed invoices by invoice date, amount without GST, credited to the sales case’s salesperson</td><td class="sd-left">Sales Executive Report (which credits the customer branch’s salesperson)</td></tr>
 						<tr><td class="sd-left">Unanswered enquiry</td><td class="sd-left">A recorded enquiry with no response up to today. An enquiry answered after the period is not unanswered in it. Enquiries on sales cases that are closed today are shown separately as “Unanswered enquiries on closed cases”.</td><td class="sd-left">Enquiry events in My Sales Activity</td></tr>
@@ -776,22 +778,27 @@ function sdFoldClose() { echo '</div></section>'; }
 			}).join('') + '</tbody></table></div>' +
 			'<button type="button" class="btn btn-default btn-sm sd-docs-more" data-docs="' + o.m + '"><i class="fa fa-list" aria-hidden="true"></i> ' + (list.length > top.length ? 'All ' + num(list.length) + ' ' + o.docs : 'Open as a list') + '</button>';
 	}
-	/** Every document behind a figure, in the shared records panel (it has its own download). */
-	function openDocs(m) {
-		var o = ovOf(m), list = docsOf(visible(), m), total = 0;
+	/** Documents in the shared records panel (it has its own download). */
+	function docDrawer(o, list, title, subtitle) {
+		var total = 0;
 		list.forEach(function (r) { total += valueOf(r) || 0; });
 		UIKit.drawer({
-			title: o.label.replace(/ value$/i, '') + ' documents', subtitle: periodText() + ' · largest first', total: pkrM(total, 2),
-			columns: DOC_COLUMNS, numeric: [6],
+			title: title, subtitle: subtitle, total: pkrM(total, 2), columns: DOC_COLUMNS, numeric: [6],
 			rows: list.map(function (r) { var v = valueOf(r); return [r.date, { html: docLink(o, r) }, customerOf(r) || '—', { html: caseLink(r.case) || '—' }, r.person, r.team, v == null ? '' : Math.round(v * 100) / 100]; }),
-			empty: 'No ' + o.docs + ' for the teams selected in this period.'
+			empty: 'No ' + o.docs + ' for the teams selected here.'
 		});
 	}
+	/** Every document behind a figure, largest first. */
+	function openDocs(m) {
+		var o = ovOf(m);
+		docDrawer(o, docsOf(visible(), m), o.label.replace(/ value$/i, '') + ' documents', periodText() + ' · largest first');
+	}
+	var QUICK = [];
 
 	// Quotation value split across brands by each quotation's item lines (see Methods).
 	var BRAND_NONE = '0', BRAND_QUICK = 'quick';
 	function brandName(k) {
-		if (k === BRAND_QUICK) return 'Quotations without item lines';
+		if (k === BRAND_QUICK) return 'Quick quotations (no stock items)';
 		if (k === BRAND_NONE) return 'Items with no brand';
 		return (D.brands && D.brands.names && D.brands.names[k]) || 'Brand ' + k;
 	}
@@ -811,12 +818,19 @@ function sdFoldClose() { echo '</div></section>'; }
 				(docs[k] = docs[k] || []).push([r, part]);
 			}
 		});
-		var data = Object.keys(sums).filter(function (k) { return sums[k] > 0; })
+		// Quick quotations have no stock items, so no brand: they are left out of the split and shown on their own.
+		var quick = (docs[BRAND_QUICK] || []).map(function (x) { return x[0]; });
+		var quickV = sums[BRAND_QUICK] || 0, allV = quickV;
+		QUICK = quick;
+		var data = Object.keys(sums).filter(function (k) { return k !== BRAND_QUICK && sums[k] > 0; })
 			.map(function (k) { return { name: brandName(k), key: k, y: sums[k] }; })
 			.sort(function (a, b) { return b.y - a.y; });
 		var total = data.reduce(function (s, d) { return s + d.y; }, 0);
-		var named = data.filter(function (d) { return d.key !== BRAND_QUICK && d.key !== BRAND_NONE; });
-		foldSum('ov-q-brand', named.length ? '<strong>' + num(named.length) + '</strong> brand' + (named.length === 1 ? '' : 's') + ' · top: ' + esc(named[0].name) + ' ' + pct(named[0].y / total) : 'No brand value in this period');
+		allV += total;
+		el('ov-quick').innerHTML = quick.length ? '<span><strong>Quick quotations</strong> (typed without stock items, so no brand): <strong>' + pkrM(quickV) + '</strong> · ' + plural(quick.length, 'quotation') +
+			(allV ? ' · ' + pct(quickV / allV) + ' of quotation value' : '') + '</span><button type="button" class="btn btn-default btn-sm" data-quick><i class="fa fa-list" aria-hidden="true"></i> View them</button>' : '';
+		var named = data.filter(function (d) { return d.key !== BRAND_NONE; });
+		foldSum('ov-q-brand', named.length ? '<strong>' + num(named.length) + '</strong> brand' + (named.length === 1 ? '' : 's') + ' · top: ' + esc(named[0].name) + ' ' + pct(named[0].y / total) + ' of ' + pkrM(total) + ' quoted with items' : 'No brand value in this period');
 		delete donuts['ov-brand'];
 		if (!data.length) {
 			var line = target.previousElementSibling;
@@ -824,10 +838,10 @@ function sdFoldClose() { echo '</div></section>'; }
 		}
 		var q = ovOf('q');
 		UIKit.donut3d(target, {
-			title: 'Quotation value by brand · ' + periodText(),
+			title: 'Quotation value by brand (quoted with stock items) · ' + periodText(),
 			data: data, height: 320, maxSlices: 10,
 			format: function (v) { return pkrM(v, 2); },
-			empty: 'No quotation value for the teams selected in this period.',
+			empty: 'No value quoted with stock items for the teams selected in this period.',
 			onReady: function (c) { donuts['ov-brand'] = c; },
 			onSlice: function (slice) {
 				UIKit.sliceDrawer(slice, {
@@ -857,7 +871,8 @@ function sdFoldClose() { echo '</div></section>'; }
 		var fresh = open.filter(function (row) { return row[2] >= from && row[7] === 'received'; });
 		var received = rows.filter(function (r) { return r.metric === 'enq'; }).length;
 		foldSum('ov-q-enq', '<strong>' + num(received) + '</strong> received' + (off.indexOf('new') < 0 ? ' · <strong>' + num(fresh.length) + '</strong> new not yet answered' : ''));
-		foldSum('ov-q-cases', off.indexOf('open') < 0 ? '<strong>' + num(open.length) + '</strong> not yet answered, including earlier enquiries' : '');
+		el('ov-enq-open').hidden = off.indexOf('open') >= 0;
+		el('ov-enq-count').textContent = '(' + num(open.length) + ' not yet answered, including earlier enquiries)';
 	}
 	/** Outstanding receivables at the end of the period for the teams shown (the receivables chart's last cutoff). */
 	function receivablesSum() {
@@ -893,13 +908,57 @@ function sdFoldClose() { echo '</div></section>'; }
 			}
 		});
 		el('ov-hint').hidden = !!S.ov;
-		var records = el('sr-records');
 		if (!S.ov) return;
-		var panel = el('ov-panel-' + S.ov), host = panel.querySelector('.sd-records-host');
-		// One "group by" control and one records list serve whichever panel is open.
+		var panel = el('ov-panel-' + S.ov);
+		// One "group by" control serves whichever panel is open.
 		if (el('sr-grain')) panel.querySelector('.sd-ov-tools').appendChild(el('sr-grain').parentNode);
-		if (records && records.parentNode !== host) { records.hidden = true; host.appendChild(records); }
 		reflowWithin(panel);
+	}
+	/** Drill-down results (records, enquiry cases) open in the side panel, so the page stays as it is. */
+	function showTrendDetail(host, kind, title) {
+		if (!window.UIKit) return false;
+		host.hidden = false;
+		UIKit.drawer({
+			title: kind === 'enquiries' ? 'Unanswered enquiry cases' : (title || 'Records'),
+			subtitle: kind === 'enquiries' ? 'Choose the measure, team and date below' : periodText(),
+			content: host
+		});
+		return true;
+	}
+
+	/* Quotation value by team: the same quotations and values as the Quotation figure, stacked by team. */
+	function bucketsFor(grain) {
+		if (grain === 'month') return monthsOf().map(function (m) { return { label: m.name.replace(/ \d+$/, '') + (m.whole ? '' : '*'), from: m.from, to: m.to, range: dm(m.from) + '–' + dm(m.to) }; });
+		return WEEKS.map(function (w) {
+			return { label: w.label + (w.partial ? '*' : ''), from: w.start < D.period.from ? D.period.from : w.start, to: w.end > D.period.asOf ? D.period.asOf : w.end, range: w.range };
+		});
+	}
+	function renderQuoteTeams(rows) {
+		var grain = el('sr-grain') ? el('sr-grain').value : 'week';
+		var buckets = bucketsFor(grain), teams = shownTeams(), sums = {};
+		teams.forEach(function (t) { sums[t] = buckets.map(function () { return 0; }); });
+		var quotes = rows.filter(function (r) { return metricOf(r) === 'q' && valueOf(r) != null && sums[r.team]; });
+		quotes.forEach(function (r) {
+			for (var i = 0; i < buckets.length; i++) if (r.date >= buckets[i].from && r.date <= buckets[i].to) { sums[r.team][i] += valueOf(r); break; }
+		});
+		var q = ovOf('q');
+		chart('ov-q-team-c', {
+			chart: { type: 'column' }, legend: { enabled: teams.length > 1, itemStyle: { fontSize: '11.5px', fontWeight: '600' } },
+			xAxis: Object.assign({ categories: buckets.map(function (b) { return b.label; }) }, XAXIS),
+			yAxis: yAxis({ stackLabels: { enabled: true, formatter: function () { return this.total ? this.total.toFixed(1) : ''; }, style: { color: '#1b2a3a', fontWeight: '700', fontSize: '11px', textOutline: 'none' } } }),
+			tooltip: { shared: true, useHTML: true, formatter: function () {
+				var b = buckets[this.points[0].point.index], total = 0;
+				this.points.forEach(function (p) { total += p.y; });
+				return '<b>' + esc(b.label.replace('*', '')) + ' · ' + esc(b.range) + '</b><br>' + this.points.filter(function (p) { return p.y; }).map(function (p) { return esc(p.series.name) + ': ' + pkrM(p.y * 1e6); }).join('<br>') + '<br>Total: ' + pkrM(total * 1e6);
+			} },
+			plotOptions: { column: { stacking: 'normal', borderWidth: 0, borderRadius: 2, maxPointWidth: 46, cursor: 'pointer', point: { events: { click: function () {
+				var b = buckets[this.index], team = this.series.options.team;
+				var list = quotes.filter(function (r) { return r.team === team && r.date >= b.from && r.date <= b.to; })
+					.sort(function (x, y) { return (valueOf(y) || 0) - (valueOf(x) || 0); });
+				docDrawer(q, list, 'Quotations · ' + team, b.label.replace('*', '') + ' · ' + b.range);
+			} } } } },
+			series: teams.map(function (t) { return { name: teamShort(t), team: t, color: TEAM_COLOR[t], data: sums[t].map(function (v) { return Math.round(v / 1e4) / 100; }) }; })
+		});
 	}
 
 	function renderOverview(rows, wm) {
@@ -919,10 +978,11 @@ function sdFoldClose() { echo '</div></section>'; }
 			foldSum('ov-' + o.m + '-trend', trendSum(wm, o.m));
 			renderDocs(o, rows);
 			var l = leaderOf(tm, o.m);
-			foldSum('ov-' + o.m + '-team', o.m === 'q' ? 'Latest quotation per case' : l && shownTeams().length > 1 ? '<strong>' + esc(teamShort(l.team)) + '</strong> leads with ' + pkrM(l.v) : '');
+			foldSum('ov-' + o.m + '-team', l && shownTeams().length > 1 ? '<strong>' + esc(teamShort(l.team)) + '</strong> leads with ' + pkrM(l.v) + (tot[o.m].v ? ' (' + pct(l.v / tot[o.m].v) + ')' : '') : '');
 		});
 		foldSum('ov-inv-ar', receivablesSum());
 		renderBrands(rows);
+		renderQuoteTeams(rows);
 		renderEnquirySums(rows);
 
 		var leads = {};
@@ -1340,7 +1400,8 @@ function sdFoldClose() { echo '</div></section>'; }
 		el('sd-hero-sub').textContent = dm(D.period.from) + ' ' + D.period.from.substr(0, 4) + ' – ' + dm(D.period.asOf) + ' ' + D.period.asOf.substr(0, 4);
 		// Charts need a visible box to size themselves, so every view renders while shown, then the chosen one stays.
 		document.querySelectorAll('.sd-view').forEach(function (x) { x.style.display = ''; });
-		window.renderSalesReportCharts(D.salesTrends, ROOT, S.off, { place: placeTrend });
+		if (window.UIKit) UIKit.closeDrawer(); // its records are from the figures being redrawn
+		window.renderSalesReportCharts(D.salesTrends, ROOT, S.off, { place: placeTrend, show: showTrendDetail });
 		renderOverview(rows, wm);
 		renderWeekly(rows, wm);
 		renderTeams(rows, wm);
@@ -1513,7 +1574,8 @@ function sdFoldClose() { echo '</div></section>'; }
 		el('f-rev').value = S.rev ? '1' : '0';
 	})();
 
-	el('ov-enq-host').appendChild(el('sr-enquiries'));
+	el('ov-enq-open').addEventListener('click', function () { if (window.UIKit) showTrendDetail(el('sr-enquiries'), 'enquiries'); });
+	if (el('sr-grain')) el('sr-grain').addEventListener('change', function () { if (D) renderQuoteTeams(visible()); });
 	el('ov-tiles').addEventListener('click', function (e) {
 		var b = e.target.closest('.sd-tile'); if (!b) return;
 		var m = b.getAttribute('data-metric');
@@ -1529,6 +1591,9 @@ function sdFoldClose() { echo '</div></section>'; }
 			}
 			var b = e.target.closest('[data-docs]');
 			if (b && window.UIKit) openDocs(b.getAttribute('data-docs'));
+			if (e.target.closest('[data-quick]') && window.UIKit) {
+				docDrawer(ovOf('q'), QUICK.slice().sort(function (x, y) { return (valueOf(y) || 0) - (valueOf(x) || 0); }), 'Quick quotations (no stock items)', periodText() + ' · largest first');
+			}
 		});
 	});
 	el('sd-tabs').addEventListener('click', function (e) { var b = e.target.closest('.sd-tab'); if (!b) return; S.view = b.getAttribute('data-view'); showView(); syncUrl(); });

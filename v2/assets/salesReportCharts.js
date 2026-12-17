@@ -83,14 +83,21 @@
     function openEnquiries(metric, cutoff, team, buckets, teams) {
         detail = { metric: metric, cutoff: cutoff, team: String(team) };
         renderEnquiries(buckets, teams);
-        reveal(document.getElementById('sr-enquiries'));
-        document.getElementById('sr-enquiries').scrollIntoView({ block: 'start' });
+        showHost(document.getElementById('sr-enquiries'), 'enquiries', enquiryMetrics[metric]);
         document.getElementById('sr-enquiry-title').focus({ preventScroll: true });
     }
 
     // A page that folds its sections away (UIKit .uk-fold) opens the ones around a drill-down first.
     function reveal(node) {
         if (window.UIKit && window.UIKit.reveal) window.UIKit.reveal(node);
+    }
+
+    // options.show(host, kind, title) lets a page show a drill-down's results its own way (for example in a
+    // side panel); it returns true when it did. Otherwise the page scrolls to them.
+    function showHost(host, kind, title) {
+        if (active.show && active.show(host, kind, title)) return;
+        reveal(host);
+        host.scrollIntoView({ block: 'start' });
     }
 
     function hideRecords() {
@@ -155,8 +162,7 @@
             escape(metric === 'ar' ? 'As of ' + bucket.to : dateLabel(bucket)) + ' · ' + format(chartValue) + '</p>' +
             '<div class="sr-record-results" aria-busy="true"><p class="sr-message" role="status">Loading records…</p></div>';
         host.hidden = false;
-        reveal(host);
-        host.scrollIntoView({ block: 'start' });
+        showHost(host, 'records', title + ' · ' + label);
         host.querySelector('h3').focus({ preventScroll: true });
 
         var period = active.data.period;
@@ -374,7 +380,7 @@
         if (active && active.data === data && active.selection === selection) return;
         configure(data);
         active = { data: data, root: root, hidden: Object.fromEntries(hiddenTeams.map(function (name) { return [name, true]; })), selection: selection,
-            place: options && options.place };
+            place: options && options.place, show: options && options.show };
         document.getElementById('sr-grain').onchange = render;
         render();
     };
