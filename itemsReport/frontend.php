@@ -229,6 +229,8 @@ if (!isset($_SESSION['UsersRealName'])) {
         margin: 0 auto;
         padding: var(--space-6);
     }
+    /* The shared kit (uk-page) is used for chips and panel skins; this page keeps its own background. */
+    .page-shell.uk-page { background: transparent; }
     .page-header {
         display: flex;
         align-items: center;
@@ -1106,10 +1108,54 @@ if (!isset($_SESSION['UsersRealName'])) {
         .page-shell { padding: var(--space-4); }
         .dataTables_wrapper .dataTables_filter input { width: 180px; }
     }
+
+    /* Share donuts (shared kit 3D donuts, drawn from the cards' own figures) */
+    .ir-donut-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: var(--space-4);
+        margin-bottom: var(--space-6);
+    }
+    @media (max-width: 1100px) {
+        .ir-donut-grid { grid-template-columns: 1fr; }
+    }
+    .ir-donut-card {
+        background: #fff;
+        border: 1px solid var(--color-gray-200);
+        border-radius: var(--radius-lg);
+        padding: var(--space-4) var(--space-5);
+        min-width: 0;
+    }
+    .ir-donut-card h3 {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 0 0 2px;
+    }
+    .ir-donut-sub {
+        font-size: var(--text-xs);
+        color: var(--color-gray-500);
+        margin: 0 0 2px;
+    }
+    .ir-donut-note {
+        font-size: var(--text-xs);
+        color: #92400e;
+        background: var(--color-warning-bg);
+        border-radius: var(--radius-md);
+        padding: 4px 8px;
+        margin: 4px 0;
+    }
+    .ir-donut-note:empty { display: none; }
+    .ir-donut { height: 300px; }
     </style>
 </head>
 
 <body>
+<?php
+// Shared dashboard kit (docs/ui-kit/README.md). This page sits in itemsReport/, one level below the
+// app root, so the root's web path is the folder above this script's own URL (e.g. /sahamid/).
+$uiKitBase = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME']))), '/') . '/';
+include __DIR__ . '/../v2/includes/uiKit.php';
+?>
 
 <!-- ════════════════════════════════════════
      TOP BAR
@@ -1143,7 +1189,7 @@ if (!isset($_SESSION['UsersRealName'])) {
 <!-- ════════════════════════════════════════
      PAGE SHELL
      ════════════════════════════════════════ -->
-<main class="page-shell">
+<main class="page-shell uk-page" id="ir-page">
 
     <!-- Page Header -->
     <div class="page-header">
@@ -1154,7 +1200,7 @@ if (!isset($_SESSION['UsersRealName'])) {
     </div>
 
     <!-- Stock Movement Cards -->
-    <div class="stats-section-label">Stock Movement</div>
+    <div class="stats-section-label uk-skin-section">Stock Movement</div>
     <div class="stats-grid">
         <div class="stat-card stat-card--success">
             <div class="stat-card-header">
@@ -1191,7 +1237,7 @@ if (!isset($_SESSION['UsersRealName'])) {
     </div>
 
     <!-- Pricing Coverage Cards -->
-    <div class="stats-section-label" style="margin-top:var(--space-5)">Pricing Coverage</div>
+    <div class="stats-section-label uk-skin-section" style="margin-top:var(--space-5)">Pricing Coverage</div>
     <div class="stats-grid stats-grid--3">
 
         <!-- No Price Attached -->
@@ -1238,6 +1284,29 @@ if (!isset($_SESSION['UsersRealName'])) {
 
     </div>
 
+    <!-- Share donuts: the cards above as shares of their total; a slice filters the Price List below -->
+    <div class="stats-section-label uk-skin-section">Share of the Whole</div>
+    <div class="ir-donut-grid">
+        <div class="ir-donut-card uk-skin-card">
+            <h3 class="uk-skin-title">Stock movement by value</h3>
+            <p class="ir-donut-sub">100% = value of all in-stock items (the four Stock Movement cards) &middot; a slice filters the Price List</p>
+            <p class="ir-donut-note" id="irDonutMovementNote"></p>
+            <div class="ir-donut" id="irDonutMovement"><div class="uk-empty">Loading&hellip;</div></div>
+        </div>
+        <div class="ir-donut-card uk-skin-card">
+            <h3 class="uk-skin-title">Pricing coverage by SKUs</h3>
+            <p class="ir-donut-sub">100% = all SKUs, in stock or not (the three Pricing Coverage cards) &middot; a slice filters the Price List</p>
+            <p class="ir-donut-note" id="irDonutPricingNote"></p>
+            <div class="ir-donut" id="irDonutPricing"><div class="uk-empty">Loading&hellip;</div></div>
+        </div>
+        <div class="ir-donut-card uk-skin-card">
+            <h3 class="uk-skin-title">Pricing coverage of in-stock value</h3>
+            <p class="ir-donut-sub">100% = value of in-stock SKUs (the cards' &ldquo;On stock&rdquo; Rs. figures) &middot; a slice filters the Price List</p>
+            <p class="ir-donut-note" id="irDonutPricingValueNote"></p>
+            <div class="ir-donut" id="irDonutPricingValue"><div class="uk-empty">Loading&hellip;</div></div>
+        </div>
+    </div>
+
     <!-- Toolbar -->
     <div class="toolbar">
         <div class="toolbar-group">
@@ -1262,6 +1331,9 @@ if (!isset($_SESSION['UsersRealName'])) {
         </div>
     </div>
 
+    <!-- What the price list shows (shared kit chips) -->
+    <div class="uk-applied" id="ir-applied"></div>
+
     <!-- Import Panel -->
     <div class="import-panel">
         <div class="import-panel-toggle collapsed" data-toggle="collapse" data-target="#importPanelBody" aria-expanded="false">
@@ -1284,9 +1356,9 @@ if (!isset($_SESSION['UsersRealName'])) {
     </div>
 
     <!-- Data Table Panel -->
-    <div class="table-panel">
+    <div class="table-panel uk-skin-card">
         <div class="table-panel-header">
-            <span class="table-panel-title">Price List</span>
+            <span class="table-panel-title uk-skin-title">Price List</span>
             <div id="customizationsArea" style="display:flex;align-items:center;gap:8px"></div>
         </div>
 
@@ -1814,7 +1886,28 @@ $(document).ready(function() {
         $('#priceOrigOnStock').text(priceOrigOnStock);
         $('#priceOrigOnStockValue').text(numberFormat(priceOrigOnStockValue));
         $('#priceOrigNotOnStock').text(priceOrigNotOnStock);
+
+        // Share donuts (shared kit, script below) draw these same card figures.
+        $(document).trigger('ir:stats', [{
+            movement: [
+                { key: 'FAST MOVING', name: 'Fast Moving', value: runningSum, count: running },
+                { key: 'SLOW MOVING', name: 'Slow Moving', value: slowSum, count: slow },
+                { key: 'DEAD STOCK', name: 'Dead Stock', value: deadSum, count: dead },
+                { key: 'EXTREMELY DEAD', name: 'Extremely Dead', value: extremelyDeadSum, count: extremelyDead }
+            ],
+            pricing: [
+                { key: 'none', name: 'No Price Attached', count: priceZero, value: priceZeroOnStockValue },
+                { key: 'manual', name: 'Manually Adjusted', count: priceAdj, value: priceAdjOnStockValue },
+                { key: 'original', name: 'Original Prices as per MPIW', count: priceOrig, value: priceOrigOnStockValue }
+            ]
+        }]);
     }
+
+    // The Pricing Coverage cards' rule for one item, for the share donuts' click-through filter.
+    window.IRPricingClass = function(item) {
+        if (!(getServerEffectiveUnitPrice(item) > 0)) return 'none';
+        return item.has_manual_price ? 'manual' : 'original';
+    };
 
     // ── CSV Export ──────────────────────────────────
     function exportToCSV(dt, filteredOnly) {
@@ -2448,6 +2541,101 @@ $(document).ready(function() {
             }
         });
     });
+});
+</script>
+<script>
+// Shared kit: chips for what the price list shows, and the context for kit exports.
+// Removing a chip uses the page's own controls (Stock pill, table search).
+$(function () {
+    if (!window.UIKit || !$.fn.dataTable || !$.fn.dataTable.isDataTable('#datatable')) { return; }
+    var dt = $('#datatable').DataTable();
+    var host = document.getElementById('ir-applied');
+    var STOCK = { 'non-zero': 'In stock', 'zero': 'Out of stock', 'both': 'All items' };
+    var loadedAt = '';
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function stockFilter() { return $('.qty-filter-btn.active').data('filter') || 'non-zero'; }
+    function stockDefault() { $('.qty-filter-btn[data-filter="non-zero"]').trigger('click'); }
+    function clearSearch() { dt.search('').draw(); }
+    function render() {
+        var stock = stockFilter(), search = dt.search(), info = dt.page.info();
+        var items = [
+            { label: 'Stock position', value: loadedAt ? 'Loaded at ' + loadedAt : 'Loading' },
+            { label: 'Items', value: 'Bought and manufactured' },
+            { label: 'Stock', value: STOCK[stock] || stock, clear: stock === 'non-zero' ? null : stockDefault }
+        ];
+        if (search) { items.push({ label: 'Search', value: '"' + search + '"', clear: clearSearch }); }
+        if (slice) { items.push({ label: slice.label, value: slice.text, clear: clearSlice }); }
+        UIKit.chips(host, items, {
+            meta: info && info.recordsTotal ? info.recordsDisplay.toLocaleString() + ' of ' + info.recordsTotal.toLocaleString() + ' items shown' : '',
+            reset: function () {
+                if (slice) { clearSlice(); }
+                if (dt.search()) { clearSearch(); }
+                if (stockFilter() !== 'non-zero') { stockDefault(); }
+            }
+        });
+    }
+
+    // Share donuts (shared kit 3D donuts) from the cards' own figures. A slice filters the Price List
+    // to the items behind it, with the Stock pill the figure covers: movement by the table's Status
+    // column, pricing coverage by the cards' pricing rule. The chip ("×") or Reset clears it.
+    var slice = null, pricingKey = null;
+    $.fn.dataTable.ext.search.push(function (settings, data, index, rowData) {
+        if (!pricingKey || settings.nTable.id !== 'datatable' || !window.IRPricingClass) { return true; }
+        return window.IRPricingClass(rowData || {}) === pricingKey;
+    });
+    function clearSlice() {
+        slice = null;
+        pricingKey = null;
+        dt.column(13).search('');
+        dt.draw();
+    }
+    function sliceTo(label, text, stock, statusKey, pricing) {
+        slice = { label: label, text: text };
+        pricingKey = pricing || null;
+        dt.column(13).search(statusKey ? '^' + statusKey + '$' : '', !!statusKey, false);
+        if (stockFilter() !== stock) { $('.qty-filter-btn[data-filter="' + stock + '"]').trigger('click'); } else { dt.draw(); }
+        var panel = document.querySelector('#ir-page .table-panel');
+        if (panel && panel.scrollIntoView) { panel.scrollIntoView(); }
+    }
+    function rupees(v) { return 'Rs. ' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function skus(v) { return Number(v || 0).toLocaleString('en-US') + (v === 1 ? ' SKU' : ' SKUs'); }
+    function drawShare(id, noteId, rows, field, format, centerLabel, onSlice) {
+        var el = document.getElementById(id), note = document.getElementById(noteId), left = [];
+        if (!el) { return; }
+        var data = rows.map(function (r) {
+            if (r[field] < 0) { left.push(r.name + ' (' + format(r[field]) + ')'); }
+            return { name: r.name, y: r[field], key: r.key };
+        });
+        if (note) { note.textContent = left.length ? 'Left out because the amount is below zero: ' + left.join(', ') + '. The donut shows the share of the remaining amounts.' : ''; }
+        if (!el.getAttribute('data-highcharts-chart')) { el.innerHTML = ''; }
+        UIKit.donut3d(el, { title: el.parentNode.querySelector('h3').textContent, data: data, format: format, height: 300, centerLabel: centerLabel, empty: 'Nothing to show yet.', onSlice: onSlice });
+    }
+    $(document).on('ir:stats', function (e, stats) {
+        if (!UIKit.donut3d || !stats) { return; }
+        drawShare('irDonutMovement', 'irDonutMovementNote', stats.movement, 'value', rupees, 'In-stock value', function (s) {
+            sliceTo('Movement', s.name + ' (in stock)', 'non-zero', s.key, null);
+        });
+        drawShare('irDonutPricing', 'irDonutPricingNote', stats.pricing, 'count', skus, 'All SKUs', function (s) {
+            sliceTo('Pricing', s.name + ' (all SKUs)', 'both', null, s.key);
+        });
+        drawShare('irDonutPricingValue', 'irDonutPricingValueNote', stats.pricing, 'value', rupees, 'In-stock value', function (s) {
+            sliceTo('Pricing', s.name + ' (in stock)', 'non-zero', null, s.key);
+        });
+    });
+    $(document).ajaxSuccess(function (e, xhr, settings) {
+        if (settings && /(^|\/)index\.php(\?|$)/.test(settings.url || '')) {
+            var d = new Date();
+            loadedAt = pad(d.getHours()) + ':' + pad(d.getMinutes());
+            render();
+        }
+    });
+    $('#datatable').on('draw.dt', render);
+    UIKit.context(function () {
+        var f = [['Stock position', loadedAt ? 'Loaded at ' + loadedAt : 'Loading'], ['Items', 'Bought and manufactured'], ['Stock', STOCK[stockFilter()] || stockFilter()]];
+        if (dt.search()) { f.push(['Search', dt.search()]); }
+        return { title: 'Inventory Price List', filters: f };
+    });
+    render();
 });
 </script>
 </body>

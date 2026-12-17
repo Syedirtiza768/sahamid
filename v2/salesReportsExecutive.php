@@ -103,6 +103,7 @@ include_once('../v3/includes/header.php');
 include_once('../v3/includes/sidebar.php');
 ?>
 <link rel="stylesheet" href="<?php echo $NewRootPath; ?>v3/assets/salesPerformanceReport.css">
+<?php include __DIR__ . '/includes/uiKit.php'; ?>
 <style>
 	.sx-section-title { font-size: 15px; font-weight: 600; color: #3d4b57; margin: 6px 0 9px; }
 	.sx-section-title small { font-weight: 400; color: #7a8792; margin-left: 6px; }
@@ -121,6 +122,9 @@ include_once('../v3/includes/sidebar.php');
 	.sx-row { margin-bottom: 16px; }
 	.sx-chart { height: 300px; }
 	.sx-chart-sm { height: 260px; }
+	.sx-donut { height: 300px; }
+	.sx-donut-pick { margin: -4px 0 6px; }
+	.sx-donut-pick label { font-size: 12px; font-weight: 600; color: #586774; margin-right: 6px; }
 	.sx-pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
 	.sx-st-po { color: #00875a; } .sx-st-pipe { color: #2f6fa3; } .sx-st-lost { color: #c23321; }
 	.sx-st-cancel { color: #b26a00; } .sx-st-scope { color: #6b7783; } .sx-st-other { color: #6b7783; }
@@ -134,13 +138,15 @@ include_once('../v3/includes/sidebar.php');
 	.sx-filters .sp-filter-grid { grid-template-columns: minmax(125px, .8fr) minmax(265px, 1.4fr) repeat(2, minmax(130px, 1fr)); align-items: end; }
 	/* sp-filter-select is sized for the multi-selects on the Sales Performance report; these are single selects. */
 	.sx-filters select.form-control { height: 34px; min-height: 0; padding: 6px 10px; }
+	/* Keep card headings clear of the shared chart tools in the card's top-right corner. */
+	#sx-app .uk-has-tools > .sp-card-heading { padding-right: 64px; }
 	@media (max-width: 1200px) { .sx-kpi-grid.sx-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 	@media (max-width: 1130px) { .sx-filters .sp-filter-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
 	@media (max-width: 767px) { .sx-grid-2, .sx-filters .sp-filter-grid { grid-template-columns: 1fr; } .sx-grid-2 > .sp-card { margin-bottom: 16px; } }
 	@media (max-width: 640px) { .sx-kpi-grid, .sx-kpi-grid.sx-six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 
-<div class="content-wrapper sp-page" id="sx-app">
+<div class="content-wrapper sp-page uk-page" id="sx-app">
 	<section class="content-header sp-header">
 		<h1>Sales Executive Report <small>Live ERP figures for the dates you choose</small></h1>
 		<p>Invoices, shop sales, POs, OCs, DCs, receivables and sales-case results in one place. Each figure follows the ERP report named in <em>How calculated</em>, so the numbers agree with those reports.</p>
@@ -194,6 +200,7 @@ include_once('../v3/includes/sidebar.php');
 				</div>
 			</form>
 		</div>
+		<div class="uk-applied" id="sx-applied"></div>
 
 		<div id="sx-errors"></div>
 		<div id="sx-loading" class="sp-loading"><i class="fa fa-circle-o-notch fa-spin"></i> Reading ERP data…</div>
@@ -201,31 +208,31 @@ include_once('../v3/includes/sidebar.php');
 		<div id="sx-content" style="display:none">
 			<div class="sx-meta" id="sx-meta"></div>
 
-			<div class="sx-section-title">Sales in the period</div>
+			<div class="sx-section-title uk-skin-section">Sales in the period</div>
 			<div class="sx-kpi-grid sx-six" id="sx-kpi-sales"></div>
 
-			<div class="sx-section-title">Orders and delivery</div>
+			<div class="sx-section-title uk-skin-section">Orders and delivery</div>
 			<div class="sx-kpi-grid sx-six" id="sx-kpi-orders"></div>
 
-			<div class="sx-section-title">Receivables and stock <small>today</small></div>
+			<div class="sx-section-title uk-skin-section">Receivables and stock <small>today</small></div>
 			<div class="sx-kpi-grid" id="sx-kpi-today"></div>
 
 			<?php include __DIR__ . '/includes/salesReportCharts.php'; ?>
 
 			<div class="sp-card sx-row">
-				<div class="sp-card-heading"><div><h3>Month by month</h3><p>Invoiced, PO received and DC raised in each month of the period, against the monthly target.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Month by month</h3><p>Invoiced, PO received and DC raised in each month of the period, against the monthly target.</p></div></div>
 				<div class="sx-card-calc">Invoiced uses the invoice date, PO received the date the customer PO arrived, DC raised the DC date. Monthly target is the annual salesperson target divided by 12.</div>
 				<div id="sx-trend" class="sx-chart"></div>
 			</div>
 
 			<div class="sp-card sx-row">
-				<div class="sp-card-heading"><div><h3>Sales cases opened in the period</h3><p>What happened to each sales case started between the chosen dates (Sales Data Analysis).</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Sales cases opened in the period</h3><p>What happened to each sales case started between the chosen dates (Sales Data Analysis).</p></div></div>
 				<div class="sx-card-calc">Each case gets exactly one result, checked in this order: PO received, Lost, Cancelled, Out of scope, In pipeline, Quoted at zero, No quotation, Closed for another reason. Lost, Cancelled and Out of scope use the closing reasons from Sales Data Analysis. Quotation value is the latest quotation on the case, first option only.</div>
 				<div class="sx-kpi-grid sx-six" id="sx-kpi-cases"></div>
 				<div class="sx-grid-2">
 					<div>
 						<h4 class="sp-subtable-title">Result of each case</h4>
-						<div class="table-responsive"><table class="table sp-table" id="sx-status"></table></div>
+						<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-status"></table></div>
 					</div>
 					<div>
 						<h4 class="sp-subtable-title">From enquiry to invoice</h4>
@@ -234,42 +241,72 @@ include_once('../v3/includes/sidebar.php');
 				</div>
 			</div>
 
+			<div class="sx-grid-2 sx-row">
+				<div class="sp-card uk-skin-card">
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Case results by quotation value</h3><p id="sx-d-status-sub">Share of quotation value of the sales cases opened in the period.</p></div></div>
+					<div id="sx-d-status" class="sx-donut"></div>
+				</div>
+				<div class="sp-card uk-skin-card">
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title" id="sx-d-team-h">Team share</h3><p id="sx-d-team-sub">Share of each team in the period.</p></div></div>
+					<div class="form-inline sx-donut-pick">
+						<label for="sx-share-metric">Measure</label>
+						<select id="sx-share-metric" class="form-control input-sm">
+							<option value="invoice">Invoiced amount</option>
+							<option value="po">PO value received</option>
+							<option value="dc">Delivery challan value</option>
+						</select>
+					</div>
+					<div id="sx-d-team" class="sx-donut"></div>
+				</div>
+			</div>
+
 			<div class="sp-card sx-row">
-				<div class="sp-card-heading"><div><h3>Salesperson results</h3><p>Sorted by target achievement. Pending DC, outstanding and cart are today’s position.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Salesperson results</h3><p>Sorted by target achievement. Pending DC, outstanding and cart are today’s position.</p></div></div>
 				<div class="sx-card-calc">Invoiced is credited to the salesperson on the customer branch (as in SalesPerson Monthly Invoices). PO received, quotations, pending DC and outstanding are credited to the salesperson on the sales case.</div>
-				<div class="table-responsive"><table class="table sp-table" id="sx-team"></table></div>
+				<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-team"></table></div>
 			</div>
 
 			<div class="sx-grid-2 sx-row">
 				<div class="sp-card">
-					<div class="sp-card-heading"><div><h3>Pending DC by age <small>today</small></h3><p>Delivered but not yet invoiced (Pending DC List).</p></div></div>
-					<div class="table-responsive"><table class="table sp-table" id="sx-ageing"></table></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Pending DC by age <small>today</small></h3><p>Delivered but not yet invoiced (Pending DC List).</p></div></div>
+					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-ageing"></table></div>
 					<h4 class="sp-subtable-title">Largest DCs pending over 30 days</h4>
-					<div class="table-responsive"><table class="table sp-table" id="sx-oldpending"></table></div>
+					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-oldpending"></table></div>
 				</div>
 				<div class="sp-card">
-					<div class="sp-card-heading"><div><h3>Needs attention</h3><p>Cases that break the normal sequence or have stalled.</p></div></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Needs attention</h3><p>Cases that break the normal sequence or have stalled.</p></div></div>
 					<h4 class="sp-subtable-title">PO received without a quotation</h4>
-					<div class="table-responsive"><table class="table sp-table" id="sx-anomalies"></table></div>
+					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-anomalies"></table></div>
 					<h4 class="sp-subtable-title">Quotations open for more than 90 days</h4>
-					<div class="table-responsive"><table class="table sp-table" id="sx-stale"></table></div>
+					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-stale"></table></div>
+				</div>
+			</div>
+
+			<div class="sx-grid-2 sx-row">
+				<div class="sp-card uk-skin-card">
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Pending DC by age · share <small>today</small></h3><p id="sx-d-ageing-sub">Share of pending DC value by age of the DC.</p></div></div>
+					<div id="sx-d-ageing" class="sx-donut"></div>
+				</div>
+				<div class="sp-card uk-skin-card">
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Sales by brand · share</h3><p id="sx-d-brands-sub">Share of invoice line value of items invoiced in the period.</p></div></div>
+					<div id="sx-d-brands" class="sx-donut"></div>
 				</div>
 			</div>
 
 			<div class="sx-grid-2 sx-row">
 				<div class="sp-card">
-					<div class="sp-card-heading"><div><h3>Sales by brand</h3><p>Invoice line value of items invoiced in the period.</p></div></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Sales by brand</h3><p>Invoice line value of items invoiced in the period.</p></div></div>
 					<div id="sx-brands" class="sx-chart-sm"></div>
-					<div class="table-responsive"><table class="table sp-table" id="sx-self"></table></div>
+					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-self"></table></div>
 				</div>
 				<div class="sp-card">
-					<div class="sp-card-heading"><div><h3>Top items</h3><p>By invoice line value in the period.</p></div></div>
-					<div class="table-responsive"><table class="table sp-table" id="sx-items"></table></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Top items</h3><p>By invoice line value in the period.</p></div></div>
+					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-items"></table></div>
 				</div>
 			</div>
 
 			<div class="sp-card sx-row">
-				<div class="sp-card-heading"><div><h3>Sales case list</h3><p>Every case opened in the period, with its quotation, PO, OC, DC and invoices. Search, sort or export.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Sales case list</h3><p>Every case opened in the period, with its quotation, PO, OC, DC and invoices. Search, sort or export.</p></div></div>
 				<div class="form-inline" style="margin-bottom:8px">
 					<label for="sx-status-filter" style="font-size:12px;font-weight:600;color:#586774;margin-right:6px">Result</label>
 					<select id="sx-status-filter" class="form-control input-sm"><option value="">All results</option></select>
@@ -286,6 +323,7 @@ include_once('../v3/includes/sidebar.php');
 	var ROOT = <?php echo json_encode($NewRootPath); ?>;
 	var C = { blue: '#3c8dbc', green: '#00a65a', orange: '#f39c12', red: '#dd4b39', purple: '#605ca8', grey: '#b5bfc8', teal: '#39cccc', navy: '#2c3e50' };
 	var charts = {}, casesTable = null, data = null;
+	var applied = null; // the filters the report on screen was loaded with (for the chips and export headers)
 
 	// How each figure is calculated; shown under the figure when "How calculated" is on.
 	var CALC = {
@@ -332,9 +370,9 @@ include_once('../v3/includes/sidebar.php');
 
 	// period: the exact dates (or "as of" date) the figure covers, shown under the label.
 	function kpi(label, value, sub, calcKey, warn, period) {
-		return '<div class="sp-kpi' + (warn ? ' sx-warn' : '') + '"><div class="sp-kpi-label">' + esc(label) + '</div>' +
+		return '<div class="sp-kpi uk-skin-card' + (warn ? ' sx-warn' : '') + '"><div class="sp-kpi-label uk-skin-kpi-label">' + esc(label) + '</div>' +
 			(period ? '<div class="sx-kpi-period" title="' + esc(period) + '"><i class="fa fa-calendar-o"></i>' + esc(period) + '</div>' : '') +
-			'<div class="sp-kpi-count">' + value + '</div><div class="sp-kpi-value">' + sub + '</div>' +
+			'<div class="sp-kpi-count uk-skin-kpi-value">' + value + '</div><div class="sp-kpi-value">' + sub + '</div>' +
 			(calcKey ? '<div class="sx-calc">' + esc(CALC[calcKey]) + '</div>' : '') + '</div>';
 	}
 	function docs(x, word) { return x == null ? 'not available' : num(x.n) + ' ' + word + (x.n === 1 ? '' : 's'); }
@@ -398,6 +436,153 @@ include_once('../v3/includes/sidebar.php');
 		renderExceptions(d);
 		renderItems(d);
 		renderCaseList(d);
+		renderDonuts(d);
+	}
+
+	/* ------------------------------------------------------------ 3D share donuts (shared kit) */
+	// Each donut uses figures already in the report; a slice opens the records behind it.
+	var TEAM_COLOURS = ['#2275ae', '#0d8069', '#a75d08', '#7952b3', '#b64558', '#235569', '#4f7c32', '#555a91']; // as in Sales trends by team
+	var SHARE_METRICS = { invoice: 'invoiced amount', po: 'PO value received', dc: 'delivery challan value' };
+	var teamDrill = 0;
+	function donut(id, opts) {
+		if (!window.UIKit) return;
+		var target = el(id);
+		if (!(opts.data || []).some(function (x) { return x.y > 0; })) {
+			var line = target.previousElementSibling;
+			if (line && line.classList.contains('uk-donut-total')) line.remove();
+		}
+		opts.height = 300;
+		opts.format = rs;
+		UIKit.donut3d(target, opts);
+	}
+	function renderDonuts(d) {
+		var P = span(d.period.start, d.period.end);
+		// Case results: slices are the "Share of value" column of the result table; a slice filters the case list.
+		if (d.cases) {
+			el('sx-d-status-sub').textContent = '100% = quotation value of the sales cases opened ' + P + ' (latest quotation, first option). Cases quoted at zero or not quoted add no value.';
+			donut('sx-d-status', {
+				title: 'Case results by quotation value · opened ' + P,
+				data: d.cases.status.map(function (x) { return { name: x.name, key: x.name, y: x.v }; }),
+				empty: 'No quoted sales cases were opened in these dates.',
+				onSlice: function (slice) {
+					if (slice.members) return;
+					var sel = el('sx-status-filter');
+					sel.value = slice.key;
+					if (sel.value !== slice.key) return;
+					filterCases();
+					renderApplied();
+					el('sx-cases').scrollIntoView({ block: 'start' });
+				}
+			});
+		} else {
+			el('sx-d-status').innerHTML = '<div class="sx-empty">Sales cases could not be read.</div>';
+		}
+		renderTeamDonut(d);
+		// Pending DC by age: slices are the ageing table; the records come from the largest-DC list in this report.
+		var ageTotal = d.ageing.reduce(function (s, x) { return s + x.v; }, 0);
+		el('sx-d-ageing-sub').textContent = '100% = all pending DC value as of ' + fullDate(d.generatedAt) + ' (' + rs(ageTotal) + ', every DC date).';
+		donut('sx-d-ageing', {
+			title: 'Pending DC by age · as of ' + fullDate(d.generatedAt),
+			data: d.ageing.map(function (x) { return { name: x.name, key: x.name, y: x.v }; }),
+			empty: 'No DCs are pending.',
+			onSlice: function (slice) {
+				UIKit.sliceDrawer(slice, {
+					title: 'Pending DC', subtitle: 'as of ' + fullDate(d.generatedAt),
+					columns: ['DC', 'Date', 'Days', 'Sales case', 'Client', 'Salesperson', 'Value (Rs)'], numeric: [2, 6],
+					rowsFor: function (keys) {
+						return d.oldPending.filter(function (r) { return keys.indexOf(ageBand(r.age)) >= 0; }).map(function (r) {
+							return [r.dc, r.date, r.age, r.case ? { html: caseLink(r.case) } : '', r.client || '', r.salesperson || '', Math.round(r.v)];
+						});
+					},
+					note: 'This report keeps only the ' + d.oldPending.length + ' largest DCs pending over 30 days, so the list below may be shorter than the slice. The Pending DC List has every DC.',
+					empty: 'This report lists only the largest DCs pending over 30 days. Every pending DC is in the Pending DC List.',
+					link: { href: ROOT + 'v2/pendingDCs.php', text: 'Open the Pending DC List', newTab: true }
+				});
+			}
+		});
+		// Brands: slices are the brand chart's values; the records are the top items of that brand.
+		var named = {};
+		d.brands.forEach(function (b) { if (b.name !== 'All other brands') named[b.name] = true; });
+		el('sx-d-brands-sub').textContent = '100% = invoice line value of items invoiced ' + P + '. Brands after the top eight are grouped by the report.';
+		donut('sx-d-brands', {
+			title: 'Sales by brand · ' + P,
+			data: d.brands.map(function (b) { return { name: b.name, key: b.name, y: b.v }; }),
+			empty: 'No items invoiced in these dates.',
+			onSlice: function (slice) {
+				UIKit.sliceDrawer(slice, {
+					title: 'Brand', subtitle: P,
+					columns: ['Item', 'Description', 'Brand', 'Qty', 'Value (Rs)'], numeric: [3, 4],
+					rowsFor: function (keys) {
+						return d.topItems.filter(function (r) {
+							var b = r.brand || 'Not set';
+							return keys.indexOf(b) >= 0 || (keys.indexOf('All other brands') >= 0 && !named[b]);
+						}).map(function (r) { return [r.code, r.description || '', r.brand || 'Not set', r.qty, Math.round(r.v)]; });
+					},
+					note: 'This report keeps the ' + d.topItems.length + ' top items by value, so items below them are not listed here. Brand Item Analysis has every item.',
+					empty: 'None of this brand’s items is among the top items in this report. Brand Item Analysis has every item.',
+					link: { href: ROOT + 'branditemanalysisfilter.php', text: 'Open Brand Item Analysis', newTab: true }
+				});
+			}
+		});
+	}
+	function ageBand(age) { return age <= 30 ? '0–30 days' : (age <= 60 ? '31–60 days' : (age <= 90 ? '61–90 days' : 'Over 90 days')); }
+
+	// Team share: the same team totals as the Sales trends by team charts; a slice opens that team's
+	// records from the report's own drill-down (the same records as clicking a chart segment).
+	function renderTeamDonut(d) {
+		var st = d.salesTrends, metric = el('sx-share-metric').value, label = SHARE_METRICS[metric];
+		var P = st ? span(st.period.from, st.period.to) : '';
+		el('sx-d-team-h').textContent = 'Team share of ' + label;
+		if (!st || (st.unavailable || []).indexOf(metric) >= 0 || !(st.series.month || []).length) {
+			el('sx-d-team-sub').textContent = 'Team figures are not available for this report.';
+			el('sx-d-team').innerHTML = '<div class="sx-empty">Data unavailable for this report.</div>';
+			return;
+		}
+		el('sx-d-team-sub').textContent = '100% = ' + label + ' of the teams in scope, ' + P + ', as in Sales trends by team.';
+		var ids = Object.keys(st.teams), totals = {};
+		st.series.month.forEach(function (b) { var vals = b.values[metric] || {}; ids.forEach(function (id) { totals[id] = (totals[id] || 0) + (vals[id] || 0); }); });
+		donut('sx-d-team', {
+			title: 'Team share of ' + label + ' · ' + P,
+			data: ids.map(function (id) { return { name: st.teams[id], key: id, y: Math.round(totals[id] * 100) / 100, color: id === 'unassigned' ? '#708297' : TEAM_COLOURS[Number(id) % TEAM_COLOURS.length] }; }),
+			maxSlices: 12,
+			empty: 'No ' + label + ' in these dates.',
+			onSlice: function (slice) { openTeamRecords(st, metric, label, P, slice); }
+		});
+	}
+	function openTeamRecords(st, metric, label, P, slice) {
+		var keys = slice.members ? slice.members.map(function (m) { return m.key; }) : [slice.key];
+		var base = { title: label.charAt(0).toUpperCase() + label.substr(1) + ': ' + slice.name, subtitle: (slice.share * 100).toFixed(1) + '% of the total · ' + P, total: rs(slice.y) };
+		var request = ++teamDrill;
+		UIKit.drawer({ title: base.title, subtitle: base.subtitle, total: base.total, rows: [], empty: 'Loading records…' });
+		var ids = Object.keys(st.teams).join(',');
+		var q = function (team) {
+			return 'range=custom&from=' + encodeURIComponent(st.period.from) + '&to=' + encodeURIComponent(st.period.to) +
+				'&team=' + encodeURIComponent(st.period.team) + '&sp=' + encodeURIComponent(st.period.sp) + '&drill=' + encodeURIComponent(metric) +
+				'&bucketFrom=' + encodeURIComponent(st.period.from) + '&bucketTo=' + encodeURIComponent(st.period.to) +
+				'&segment=' + encodeURIComponent(team) + '&visibleTeams=' + encodeURIComponent(ids);
+		};
+		Promise.all(keys.map(function (team) {
+			return fetch('salesReportsExecutive.php?' + q(team), { credentials: 'same-origin', cache: 'no-store' })
+				.then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(x.error || 'The server answered ' + r.status + '.'); return x.rows || []; }); });
+		})).then(function (lists) {
+			if (request !== teamDrill) return;
+			var rows = [].concat.apply([], lists), sum = 0;
+			var doc = { invoice: ['PDFInvoice.php?InvoiceNo=', 'Invoice'], dc: ['PDFDCh.php?DCNo=', 'DC'], po: null }[metric];
+			var cols = (doc ? [doc[1]] : []).concat(['Date', 'Sales case', 'Customer', 'Salesperson', 'Team', 'Amount (Rs)']);
+			var out = rows.map(function (r) {
+				sum += r.value || 0;
+				var line = [r.date, r.case ? { html: caseLink(r.case) } : '', r.customer || '', r.salesperson || '', st.teams[r.team] || '', r.value == null ? '' : Math.round(r.value * 100) / 100];
+				return doc ? [r.document ? { html: '<a href="' + esc(ROOT + doc[0] + encodeURIComponent(r.document)) + '" target="_blank">' + esc(r.document) + '</a>' } : ''].concat(line) : line;
+			});
+			UIKit.drawer({
+				title: base.title, subtitle: base.subtitle, total: base.total, columns: cols, rows: out, numeric: [cols.length - 1],
+				note: Math.abs(sum - slice.y) >= 1 ? 'The records read now total ' + rs(sum) + '; the ERP has changed since the report was calculated. Recalculate for updated figures.' : null,
+				empty: 'No current ERP records match this slice. Recalculate the report for updated figures.'
+			});
+		}).catch(function (err) {
+			if (request !== teamDrill) return;
+			UIKit.drawer({ title: base.title, subtitle: base.subtitle, total: base.total, rows: [], empty: 'Could not load these records. ' + (err && err.message ? err.message : '') + ' Click the slice again to retry.' });
+		});
 	}
 
 	function renderTrend(d) {
@@ -534,6 +719,57 @@ include_once('../v3/includes/sidebar.php');
 		casesTable.column(6).search(val ? '^' + val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' : '', true, false).draw();
 	}
 
+	/* ------------------------------------------------------------ applied filters (shared kit) */
+	function controlState() {
+		return { range: el('sx-range').value, from: el('sx-from').value, to: el('sx-to').value, team: el('sx-team-filter').value, sp: el('sx-sp').value };
+	}
+	function optionLabel(id, value) {
+		var o = el(id).options;
+		for (var i = 0; i < o.length; i++) { if (o[i].value === value) return o[i].text; }
+		return value;
+	}
+	function appliedFilters() {
+		var A = applied || controlState();
+		var list = [
+			['Period', optionLabel('sx-range', A.range) + (data ? ' · ' + span(data.period.start, data.period.end) : '')],
+			['Team', optionLabel('sx-team-filter', A.team)],
+			['Salesperson', optionLabel('sx-sp', A.sp)]
+		];
+		if (el('sx-status-filter').value) list.push(['Case list result', el('sx-status-filter').value]);
+		return list;
+	}
+	// Removing a chip reloads the report as "Show report" does, with the loaded filters less the one removed.
+	function reapply(change) {
+		var A = {}, k;
+		for (k in applied) A[k] = applied[k];
+		for (k in change) A[k] = change[k];
+		el('sx-range').value = A.range; el('sx-from').value = A.from; el('sx-to').value = A.to;
+		el('sx-team-filter').value = A.team; el('sx-sp').value = A.sp;
+		syncDates();
+		load(false);
+	}
+	function renderApplied() {
+		if (!window.UIKit || !applied || !data) return;
+		var items = [{ label: 'Period', value: optionLabel('sx-range', applied.range) + ' · ' + span(data.period.start, data.period.end) }];
+		items.push(applied.team === 'all' ? { label: 'Team', value: 'All teams' }
+			: { label: 'Team', value: optionLabel('sx-team-filter', applied.team), clear: function () { reapply({ team: 'all' }); } });
+		items.push(applied.sp === 'all' ? { label: 'Salesperson', value: 'All salespeople' }
+			: { label: 'Salesperson', value: optionLabel('sx-sp', applied.sp), clear: function () { reapply({ sp: 'all' }); } });
+		var result = el('sx-status-filter').value;
+		if (result) items.push({ label: 'Case list result', value: result, clear: function () { el('sx-status-filter').value = ''; filterCases(); renderApplied(); } });
+		UIKit.chips(el('sx-applied'), items, {
+			meta: 'Read from the ERP at ' + String(data.generatedAt).substr(11, 5) + ', ' + fullDate(data.generatedAt),
+			reset: function () {
+				el('sx-status-filter').value = ''; filterCases();
+				if (applied.team !== 'all' || applied.sp !== 'all') { reapply({ team: 'all', sp: 'all' }); } else { renderApplied(); }
+			}
+		});
+	}
+	if (window.UIKit) {
+		UIKit.context(function () { return { title: 'Sales Executive Report', filters: appliedFilters() }; });
+		UIKit.tables('#sx-app .sp-table:not(#sx-cases), #sx-app .sr-table');
+	}
+
 	function query(nocache) {
 		var range = el('sx-range').value;
 		var p = 'data=1&range=' + encodeURIComponent(range) + '&sp=' + encodeURIComponent(el('sx-sp').value) + '&team=' + encodeURIComponent(el('sx-team-filter').value);
@@ -557,7 +793,7 @@ include_once('../v3/includes/sidebar.php');
 		el('sx-loading').style.display = '';
 		el('sx-content').style.display = 'none';
 		el('sx-errors').innerHTML = '';
-		var request = ++loadNumber;
+		var request = ++loadNumber, asked = controlState();
 		syncUrl();
 		fetch('salesReportsExecutive.php?' + query(nocache), { credentials: 'same-origin' })
 			.then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'The server answered ' + r.status + '.'); return d; }); })
@@ -576,7 +812,10 @@ include_once('../v3/includes/sidebar.php');
 						d.errors.map(function (x) { return esc(x.figure); }).join(', ') + '. Recalculate to try again; if it persists, the ERP database needs checking.</div>';
 				}
 				el('sx-from').value = d.period.start; el('sx-to').value = d.period.end;
+				asked.from = d.period.start; asked.to = d.period.end;
+				applied = asked;
 				render(d);
+				renderApplied();
 				window.renderSalesReportCharts(d.salesTrends, ROOT);
 			})
 			.catch(function (err) {
@@ -590,6 +829,8 @@ include_once('../v3/includes/sidebar.php');
 	el('sx-range').addEventListener('change', syncDates);
 	el('sx-refresh').addEventListener('click', function () { load(true); });
 	el('sx-status-filter').addEventListener('change', filterCases);
+	el('sx-status-filter').addEventListener('change', renderApplied);
+	el('sx-share-metric').addEventListener('change', function () { if (data) renderTeamDonut(data); });
 	el('sx-calc').addEventListener('click', function () {
 		var on = el('sx-app').classList.toggle('sx-show-calc');
 		this.classList.toggle('active', on);

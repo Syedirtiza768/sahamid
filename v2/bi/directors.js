@@ -34,6 +34,9 @@
         pending_deliveries: 'Pending DC List (value)', gl_result: 'Net profit', gl_revenue: 'Revenue in the ledger (GL)' };
     function plainTitle(metric) { return plainTitles[metric.id] || metric.title; }
     var comparisonLabels = { yoy: 'vs same period last year', previous: 'vs previous equal period', mom: 'vs previous month', qoq: 'vs previous quarter', custom: 'vs comparison period' };
+    var viewLabels = { overview: 'Executive overview', explore: 'Investigate', coverage: 'Definitions & coverage' };
+    var tilePeriod = '', trendData = null;
+    function rangeText(start, end) { return validDate(start || '') && validDate(end || '') ? showDate(start) + ' – ' + showDate(end) : ''; }
     function tag(metric) {
         var status = metric.available === false ? 'unavailable' : (metric.status || 'actual');
         var label = status === 'actual' ? 'Actual' : status === 'estimated' ? 'Estimated' : status === 'unavailable' ? 'Unavailable' : status;
@@ -150,9 +153,9 @@
         $('dirStatus').textContent = 'Live source refreshed' + (isNumber(metadata.server_ms) ? ' · ' + number(metadata.server_ms, 0) + ' ms server time' : '') + ' · ' + (state.view === 'explore' ? 'Investigation filters applied' : 'Company overview');
         syncControls();
     }
+    function presetText() { var select = $('dirPreset'), option = select.options[select.selectedIndex]; return state.preset === 'custom' ? 'Custom dates' : (option ? option.text : ''); }
     function updateChip() {
-        var select = $('dirPreset'), option = select.options[select.selectedIndex];
-        var label = state.preset === 'custom' ? 'Custom dates' : (option ? option.text : '');
+        var label = presetText();
         var range = state.start && state.end ? showDate(state.start) + ' – ' + showDate(state.end) : 'Resolving dates';
         var compare = state.comparison === 'none' ? 'no comparison' : (comparisonLabels[state.comparison] || 'vs comparison period');
         $('dirPeriodChipText').textContent = label + ' · ' + range + ' · ' + compare;
@@ -171,9 +174,43 @@
         $('dirPeriodContext').textContent = current + ' · ' + comparison + (isNumber(periodDays) ? ' · ' + periodDays + ' days' + (isNumber(comparisonDays) ? ' versus ' + comparisonDays + ' days' : '') : '') + ' · Fiscal year begins ' + new Date(Date.UTC(2000, fiscalStart - 1, 1)).toLocaleString(undefined, { month: 'long', timeZone: 'UTC' }) + '. ' + (state.view === 'explore' ? 'Investigation filters apply to the selected measure.' : 'Overview covers the authorized company. Current snapshots use today’s balances.');
         updateChip();
         var dimensions = dimsFor(metricById(state.dataset));
+        $('dirChips').hidden = !!window.UIKit;
         $('dirChips').innerHTML = (state.view === 'explore' && state.month ? '<button class="dir-chip" type="button" data-remove-month="1" title="Back to the whole period">Month: ' + esc(monthLabel(state.month)) + ' ×</button>' : '') + (state.view === 'explore' ? Object.keys(state.filters).map(function (key) { return '<button class="dir-chip" type="button" data-remove-filter="' + esc(key) + '" title="Remove this filter">' + esc(dimensions[key] || key) + ': ' + esc(state.filters[key]) + ' ×</button>'; }).join('') : '');
         ['overview', 'explore', 'coverage'].forEach(function (view) { var tab = document.querySelector('[data-view="' + view + '"]'); tab.setAttribute('aria-selected', state.view === view ? 'true' : 'false'); tab.tabIndex = state.view === view ? 0 : -1; document.querySelector('[data-view="' + view + '"]').classList.toggle('is-active', state.view === view); $('dir' + view.charAt(0).toUpperCase() + view.slice(1)).hidden = state.view !== view; });
+        flushDonuts();
+        renderApplied();
     }
+    /** What shapes the figures on screen: the chips under the period bar and the header of every download. */
+    function appliedItems() {
+        var compare = $('dirComparison'), compareOption = compare.options[compare.selectedIndex], compareRange = rangeText(state.comparison_start, state.comparison_end);
+        var items = [{ label: 'Period', value: presetText() + ' · ' + (rangeText(state.start, state.end) || 'resolving dates') },
+            { label: 'Compared with', value: state.comparison === 'none' ? 'No comparison' : (compareOption ? compareOption.text : 'Comparison period') + (compareRange ? ' · ' + compareRange : '') }];
+        if (state.view !== 'explore' || !state.dataset) { return items; }
+        var metric = metricById(state.dataset) || (exploration && exploration.metric), dimensions = dimsFor(metric);
+        items.push({ label: 'Measure', value: metric ? plainTitle(metric) : state.dataset });
+        if (state.group_by) { items.push({ label: 'Broken down by', value: dimensions[state.group_by] || state.group_by }); }
+        if (state.month) { items.push({ label: 'Month', value: monthLabel(state.month), clear: removeMonth }); }
+        Object.keys(state.filters).forEach(function (key) { items.push({ label: dimensions[key] || key, value: filterLabel(key, state.filters[key]), clear: function () { removeFilter(key); } }); });
+        if (state.search) { items.push({ label: 'Search', value: state.search, clear: clearSearch }); }
+        return items;
+    }
+    /** The readable name of a filtered group when the investigation returned it, else the stored key. */
+    function filterLabel(key, value) {
+        var groups = key === state.group_by && exploration ? exploration.breakdown || [] : [];
+        for (var i = 0; i < groups.length; i++) { if (String(groups[i].key) === value && groups[i].label && String(groups[i].label) !== value) { return groups[i].label + ' (' + value + ')'; } }
+        return value;
+    }
+    function renderApplied() {
+        if (!window.UIKit) { return; }
+        var meta = [];
+        if (overview && overview.metadata && overview.metadata.generated_local) { meta.push('Read ' + overview.metadata.generated_local); }
+        if (state.view === 'explore' && exploration && exploration.details && isNumber(exploration.details.total)) { meta.push(number(exploration.details.total, 0) + ' matching records'); }
+        window.UIKit.chips($('dirApplied'), appliedItems(), { reset: clearInvestigation, meta: meta.join(' · ') });
+    }
+    function removeFilter(key) { delete state.filters[key]; state.page = 1; syncControls(); writeState(false); load(false); }
+    function removeMonth() { state.month = ''; state.page = 1; syncControls(); writeState(false); load(false); }
+    function clearSearch() { state.search = ''; state.page = 1; syncControls(); writeState(false); load(false); }
+    function clearInvestigation() { state.month = ''; state.filters = {}; state.search = ''; state.page = 1; syncControls(); writeState(false); load(false); }
     function sectionFor(metric) {
         if (metric.section) { return metric.section; }
         var id = metric.id;
@@ -197,10 +234,13 @@
         var sub = '';
         if (m.components && m.available !== false) { sub = '<span class="dir-metric-sub">' + m.components.map(function (c) { return esc(c.title) + ' ' + esc(shortNumber(c.value)); }).join(' · ') + '</span>'; }
         else if (isNumber(m.overdue) && Number(m.overdue) > 0 && m.available !== false) { sub = '<span class="dir-metric-sub">Past-due balances ' + esc(shortNumber(m.overdue)) + ' ' + esc(unit(m)) + ', before credits and unapplied receipts</span>'; }
-        return '<button type="button" class="dir-metric' + (large ? ' dir-metric-large' : '') + '" data-metric="' + esc(m.id) + '"' + (!canInvestigate(m) ? ' disabled' : '') + ' title="' + esc(m.definition || m.title) + '"><span class="dir-metric-title">' + esc(plainTitle(m)) + (Number(m.invalid_amounts) > 0 ? ' · known subtotal' : '') + '</span><strong class="dir-metric-value" title="' + esc(number(m.value) + ' ' + unit(m)) + '">' + esc(tileValue(m)) + (m.unit === '%' ? '' : '<span class="dir-unit">' + esc(unit(m)) + '</span>') + '</strong><span class="dir-metric-change">' + changeText(m) + '</span>' + sub + '<span class="dir-metric-bottom">' + tag(m) + '<span>' + esc(Number(m.invalid_amounts) > 0 ? number(m.invalid_amounts, 0) + ' excluded amounts' : basis(m)) + '</span></span></button>';
+        var period = tilePeriod && m.available !== false && !isSnapshot(m) && m.kind !== 'budget' ? '<span class="uk-kpi-period">' + esc(tilePeriod) + '</span>' : '';
+        return '<button type="button" class="dir-metric uk-skin-card' + (large ? ' dir-metric-large' : '') + '" data-metric="' + esc(m.id) + '"' + (!canInvestigate(m) ? ' disabled' : '') + ' title="' + esc(m.definition || m.title) + '"><span class="dir-metric-title uk-skin-kpi-label">' + esc(plainTitle(m)) + (Number(m.invalid_amounts) > 0 ? ' · known subtotal' : '') + '</span><strong class="dir-metric-value uk-skin-kpi-value" title="' + esc(number(m.value) + ' ' + unit(m)) + '">' + esc(tileValue(m)) + (m.unit === '%' ? '' : '<span class="dir-unit">' + esc(unit(m)) + '</span>') + '</strong>' + period + '<span class="dir-metric-change">' + changeText(m) + '</span>' + sub + '<span class="dir-metric-bottom">' + tag(m) + '<span>' + esc(Number(m.invalid_amounts) > 0 ? number(m.invalid_amounts, 0) + ' excluded amounts' : basis(m)) + '</span></span></button>';
     }
     function renderOverview(data) {
         overview = data;
+        var period = (data.metadata || {}).period || {};
+        tilePeriod = rangeText(period.start || state.start, period.end || state.end);
         var groups = {}, unavailable = [], skeleton = '<div class="dir-skel dir-skel-tile" aria-hidden="true"></div>';
         $('dirHeadline').innerHTML = headlineIds.map(function (id) { var m = metricById(id); return m ? tileHtml(m, true) : (partsPending > 0 ? skeleton : ''); }).join('') || '<div class="dir-placeholder">No headline measures are available in this company scope.</div>';
         data.metrics.forEach(function (metric) {
@@ -209,8 +249,8 @@
             var group = sectionFor(metric); if (!groups[group]) { groups[group] = []; } groups[group].push(metric);
         });
         $('dirMetricGroups').innerHTML = Object.keys(groups).map(function (group) {
-            return '<section><h3 class="dir-group-heading">' + esc(group) + '</h3><div class="dir-card-grid">' + groups[group].map(function (m) { return tileHtml(m, false); }).join('') + '</div></section>';
-        }).join('') + (partsPending > 0 ? '<div class="dir-card-grid">' + skeleton + skeleton + '</div>' : '') + (unavailable.length ? '<section><h3 class="dir-group-heading">Not available for this selection</h3><ul class="dir-unavailable">' + unavailable.map(function (m) { return '<li><strong>' + esc(plainTitle(m)) + '</strong> — ' + esc(m.error || 'Source unavailable') + '</li>'; }).join('') + '</ul></section>' : '') || '<div class="dir-placeholder">No report measures are available in this company scope.</div>';
+            return '<section><h3 class="dir-group-heading uk-skin-section">' + esc(group) + '</h3><div class="dir-card-grid">' + groups[group].map(function (m) { return tileHtml(m, false); }).join('') + '</div></section>';
+        }).join('') + (partsPending > 0 ? '<div class="dir-card-grid">' + skeleton + skeleton + '</div>' : '') + (unavailable.length ? '<section><h3 class="dir-group-heading uk-skin-section">Not available for this selection</h3><ul class="dir-unavailable">' + unavailable.map(function (m) { return '<li><strong>' + esc(plainTitle(m)) + '</strong> — ' + esc(m.error || 'Source unavailable') + '</li>'; }).join('') + '</ul></section>' : '') || '<div class="dir-placeholder">No report measures are available in this company scope.</div>';
         var available = data.metrics.filter(function (m) { return m.available !== false; }).length;
         $('dirCoverageStatus').textContent = partsPending > 0 ? 'Loading measures…' : available + ' of ' + data.metrics.length + ' measures available';
         risks = data.attention || data.risks || [];
@@ -228,10 +268,112 @@
         var budget = data.budget_comparison;
         $('dirBudgetComparison').hidden = !budget;
         if (budget) {
-            $('dirBudgetComparison').innerHTML = '<div class="dir-panel-heading"><div><h3>Recorded budget versus actual</h3><p>Same complete accounting periods · P&amp;L accounts · ' + esc(data.metadata.currency || 'base currency') + '</p></div><span class="dir-tag dir-tag-budget">' + esc(budget.status || 'Recorded, unversioned') + '</span></div><div class="dir-budget-values"><div><span>Recorded budget</span><strong>' + esc(number(budget.budget)) + '</strong></div><div><span>Accounting-period actual</span><strong>' + esc(number(budget.actual)) + '</strong></div><div><span>Actual minus budget</span><strong>' + esc(number(budget.delta)) + '</strong><small>' + (isNumber(budget.percent) ? esc(number(budget.percent, 1)) + '%' : 'Percentage baseline unavailable') + '</small></div></div><p class="dir-budget-caveat">' + esc(budget.caveat || '') + '</p>';
+            $('dirBudgetComparison').innerHTML = '<div class="dir-panel-heading"><div><h3 class="uk-skin-title">Recorded budget versus actual</h3><p>Same complete accounting periods · P&amp;L accounts · ' + esc(data.metadata.currency || 'base currency') + '</p></div><span class="dir-tag dir-tag-budget">' + esc(budget.status || 'Recorded, unversioned') + '</span></div><div class="dir-budget-values"><div><span>Recorded budget</span><strong>' + esc(number(budget.budget)) + '</strong></div><div><span>Accounting-period actual</span><strong>' + esc(number(budget.actual)) + '</strong></div><div><span>Actual minus budget</span><strong>' + esc(number(budget.delta)) + '</strong><small>' + (isNumber(budget.percent) ? esc(number(budget.percent, 1)) + '%' : 'Percentage baseline unavailable') + '</small></div></div><p class="dir-budget-caveat">' + esc(budget.caveat || '') + '</p>';
         }
         renderDimensions();
+        renderOverviewShares();
     }
+    /* 3D share donuts (shared kit). Drawn only while visible so a donut in a hidden view sizes correctly when shown. */
+    var donuts = {};
+    function kitDonuts() { return !!(window.UIKit && window.UIKit.donut3d); }
+    function setDonut(id, spec) {
+        var d = donuts[id] || (donuts[id] = {}), sig = spec ? JSON.stringify(spec.sig) : '';
+        if (d.sig === sig && (d.drawn || !spec)) { return; }
+        d.spec = spec; d.sig = sig; d.drawn = false;
+    }
+    function flushDonuts() {
+        if (!kitDonuts()) { return; }
+        Object.keys(donuts).forEach(function (id) {
+            var d = donuts[id], el = $(id);
+            if (!d.spec || d.drawn || !el || !el.offsetWidth) { return; }
+            d.drawn = true; window.UIKit.donut3d(el, d.spec.options);
+        });
+    }
+    function amountText(value, unitText) { return number(value, 0) + (unitText ? ' ' + unitText : ''); }
+    /** Splits parts into slices above zero and the parts left out (below zero or unknown); figures are never changed. */
+    function splitParts(parts) {
+        var out = { slices: [], below: [], unknown: 0, total: 0 };
+        parts.forEach(function (p) {
+            if (!isNumber(p.y)) { out.unknown++; return; }
+            var v = Number(p.y);
+            if (v > 0) { out.slices.push({ name: p.name, y: v, key: p.key }); out.total += v; } else if (v < 0) { out.below.push(p); }
+        });
+        return out;
+    }
+    function leftOutText(split, noun, unitText) {
+        var notes = [];
+        if (split.below.length) { notes.push(split.below.length + ' ' + noun + (split.below.length === 1 ? '' : 's') + ' below zero (' + amountText(split.below.reduce(function (s, p) { return s + Number(p.y); }, 0), unitText) + ') left out'); }
+        if (split.unknown) { notes.push(split.unknown + ' ' + noun + (split.unknown === 1 ? '' : 's') + ' with unavailable amounts left out'); }
+        return notes.length ? ' · ' + notes.join(' · ') : '';
+    }
+    /** Shares the overview already returns: revenue by source and top-10 concentration. */
+    function renderOverviewShares() {
+        if (!kitDonuts()) { $('dirShares').hidden = true; return; }
+        var shown = 0;
+        shown += shareCard('dirShareRevenue', revenueShare());
+        shown += shareCard('dirShareCustomers', concentrationShare('customer_concentration_pct', 'customer', 'customers'));
+        shown += shareCard('dirShareSuppliers', concentrationShare('supplier_concentration_pct', 'supplier', 'suppliers'));
+        $('dirShares').hidden = !shown;
+        flushDonuts();
+    }
+    function shareCard(id, spec) {
+        $(id + 'Card').hidden = !spec;
+        if (spec) { $(id + 'Basis').textContent = spec.basis; }
+        setDonut(id, spec);
+        return spec ? 1 : 0;
+    }
+    function overviewDrawer(spec, slice, columns) {
+        window.UIKit.sliceDrawer(slice, { title: spec.options.title, subtitle: tilePeriod, columns: columns || ['Part', 'Value', 'Share of the donut'], numeric: [1, 2],
+            rowsFor: function () { return spec.split.slices.map(function (s) { return [s.name, s.y, number(s.y / spec.split.total * 100, 1) + '%']; }); } });
+    }
+    function revenueShare() {
+        var m = metricById('sales_revenue');
+        if (!m || m.available === false || !m.components || m.components.length < 2) { return null; }
+        var u = unit(m), split = splitParts(m.components.map(function (c) { return { name: c.title, y: c.value, key: c.id }; }));
+        if (!split.slices.length) { return null; }
+        var spec = { split: split, basis: '100% = sales revenue, ' + amountText(split.total, u) + (tilePeriod ? ' · ' + tilePeriod : '') + leftOutText(split, 'source', u), sig: ['rev', split.slices, u] };
+        spec.options = { title: 'Sales revenue by source', data: split.slices, height: 290, maxSlices: 10, format: function (v) { return amountText(v, u); },
+            onSlice: function (slice) { var target = metricById(slice.key); if (target && canInvestigate(target)) { investigate(slice.key); } else { overviewDrawer(spec, slice); } } };
+        return spec;
+    }
+    function concentrationShare(id, dimension, noun) {
+        var m = metricById(id);
+        if (!m || m.available === false || !m.components || m.components.length < 2) { return null; }
+        var top = m.components[0], all = m.components[1], dataset = top.id, base = metricById(dataset);
+        if (!isNumber(top.value) || !isNumber(all.value) || Number(all.value) <= 0) { return null; }
+        var u = base ? unit(base) : ((overview && overview.metadata.currency) || ''), rest = Number(all.value) - Number(top.value);
+        var split = splitParts([{ name: 'Top 10 ' + noun, y: top.value, key: 'top' }, { name: 'All other ' + noun, y: rest, key: 'rest' }]);
+        if (!split.slices.length) { return null; }
+        var spec = { split: split, basis: '100% = all ' + noun + ', ' + amountText(all.value, u) + (tilePeriod ? ' · ' + tilePeriod : '') + leftOutText(split, 'part', u), sig: [id, split.slices, u] };
+        spec.options = { title: plainTitle(m), data: split.slices, height: 290, format: function (v) { return amountText(v, u); },
+            onSlice: function (slice) { if (base && canInvestigate(base)) { investigate(dataset, null, dimension); } else { overviewDrawer(spec, slice); } } };
+        return spec;
+    }
+    /** The selected value split by the chosen breakdown; a slice filters the investigation the same way as choosing a group in the list. */
+    function renderShare(data, metric) {
+        var panel = $('dirSharePanel'), rows = data.breakdown || [], dimensions = data.dimensions || dimsFor(metric);
+        if (!kitDonuts() || !state.group_by || metric.unit === '%' || metric.unit === 'days') { panel.hidden = true; setDonut('dirShareDonut', null); return; }
+        var u = unit(metric), split = splitParts(rows.map(function (r, i) { return { name: String(r.label || r.key || 'Unassigned'), y: r.value, key: String(i) }; }));
+        if (split.slices.length < 2) { panel.hidden = true; setDonut('dirShareDonut', null); return; }
+        var dim = dimensions[state.group_by] || state.group_by, whole = !split.below.length && !split.unknown;
+        var per = (data.metadata || {}).period || {}, when = isSnapshot(metric) ? 'current snapshot' : rangeText(per.start || state.start, per.end || state.end);
+        $('dirShareTitle').textContent = plainTitle(metric) + ' · share by ' + dim.toLowerCase();
+        $('dirShareBasis').textContent = '100% = ' + (whole ? 'the selected value, ' : 'the ' + dim.toLowerCase() + ' groups above zero, ') + amountText(split.total, u) + (when ? ' · ' + when : '') + leftOutText(split, 'group', u) + '. Select a slice to filter the records.';
+        panel.hidden = false;
+        var groupRows = function (keys) {
+            return keys.map(function (k) { var r = rows[Number(k)] || {}; return [String(r.label || r.key || 'Unassigned'), isNumber(r.value) ? Number(r.value) : '', isNumber(r.value) && split.total ? number(Number(r.value) / split.total * 100, 1) + '%' : '', isNumber(r.rows) ? Number(r.rows) : '']; });
+        };
+        setDonut('dirShareDonut', { sig: ['share', state.dataset, state.group_by, when, split.slices, rows.map(function (r) { return r.key; }), u], options: {
+            title: plainTitle(metric) + ' by ' + dim, data: split.slices, height: 300, maxSlices: 10, format: function (v) { return amountText(v, u); },
+            onSlice: function (slice) {
+                var row = slice.members ? null : rows[Number(slice.key)];
+                if (row && row.key !== null && row.key !== undefined) { filterByGroup(row); return; }
+                window.UIKit.sliceDrawer(slice, { title: dim, subtitle: when, columns: [dim, 'Value · ' + u, 'Share of the donut', 'Records'], numeric: [1, 2, 3], rowsFor: groupRows,
+                    note: slice.members ? 'These groups are folded into one slice. Choose one in the breakdown list to filter the records.' : 'This aggregate cannot be filtered on its own.' });
+            } } });
+        flushDonuts();
+    }
+    function filterByGroup(row) { if (row && state.group_by) { state.filters[state.group_by] = String(row.key == null ? '' : row.key); state.page = 1; syncControls(); writeState(false); load(false); } }
     var businessQuestions = {
         gl_result: 'What result is recorded in the general ledger?', gl_revenue: 'How is recorded revenue changing?', gl_cost_of_sales: 'What cost of sales has been posted?', gl_expenses: 'How are operating expenses moving?', gl_budget: 'What budget has been recorded?',
         cash_movement: 'Where is cash moving in or out?', receivables: 'What do customers currently owe?', payables: 'What do we currently owe suppliers?', invoice_value: 'Where is invoice value generated?', inventory: 'Where is capital held in stock?', salescases: 'Which opportunities need attention?'
@@ -259,13 +401,15 @@
         $('dirExploreTitle').textContent = m.title;
         $('dirExploreSubtitle').textContent = basis(m) + ' · ' + unit(m) + ' · ' + number(summary.rows, 0) + ' supporting rows';
         var compare = isSnapshot(m) ? 'Historical comparison unavailable' : state.comparison === 'none' ? 'Comparison disabled' : 'Comparison period';
+        var per = (data.metadata || {}).period || {}, selectedPeriod = isSnapshot(m) ? '' : rangeText(per.start || state.start, per.end || state.end);
+        var comparisonPeriod = isSnapshot(m) || state.comparison === 'none' ? '' : rangeText(per.comparison_start || state.comparison_start, per.comparison_end || state.comparison_end);
         var kpis = [
-            [Number(summary.invalid_amounts) > 0 ? 'Known subtotal' : 'Selected value', summary.value, unit(m)],
-            [compare, isSnapshot(m) || state.comparison === 'none' ? null : summary.previous, isSnapshot(m) ? 'Current allocation / quantity state' : unit(m)],
-            ['Change', isSnapshot(m) || state.comparison === 'none' ? null : summary.delta, isNumber(summary.percent) ? number(summary.percent, 1) + '%' : 'Percentage baseline unavailable'],
-            ['Supporting records', summary.rows, (summary.invalid_amounts ? number(summary.invalid_amounts, 0) + ' amounts excluded · see source quality' : 'At the source grain')]
+            [Number(summary.invalid_amounts) > 0 ? 'Known subtotal' : 'Selected value', summary.value, unit(m), selectedPeriod],
+            [compare, isSnapshot(m) || state.comparison === 'none' ? null : summary.previous, isSnapshot(m) ? 'Current allocation / quantity state' : unit(m), comparisonPeriod],
+            ['Change', isSnapshot(m) || state.comparison === 'none' ? null : summary.delta, isNumber(summary.percent) ? number(summary.percent, 1) + '%' : 'Percentage baseline unavailable', ''],
+            ['Supporting records', summary.rows, (summary.invalid_amounts ? number(summary.invalid_amounts, 0) + ' amounts excluded · see source quality' : 'At the source grain'), selectedPeriod]
         ];
-        $('dirInvestigationKpis').innerHTML = kpis.map(function (k) { return '<div class="dir-small-kpi"><span>' + esc(k[0]) + '</span><strong title="' + esc(number(k[1])) + '">' + esc(shortNumber(k[1])) + '</strong><small>' + esc(k[2]) + '</small></div>'; }).join('');
+        $('dirInvestigationKpis').innerHTML = kpis.map(function (k) { return '<div class="dir-small-kpi uk-skin-card"><span class="uk-skin-kpi-label">' + esc(k[0]) + '</span><strong class="uk-skin-kpi-value" title="' + esc(number(k[1])) + '">' + esc(shortNumber(k[1])) + '</strong>' + (k[3] ? '<span class="uk-kpi-period">' + esc(k[3]) + '</span>' : '') + '<small>' + esc(k[2]) + '</small></div>'; }).join('');
         var extra = [];
         if (isNumber(summary.overdue)) { extra.push('Overdue amount: ' + number(summary.overdue) + ' ' + unit(m)); }
         if (state.dataset === 'cash_movement' && isNumber(summary.inflow)) { extra.push('Inflows: ' + number(summary.inflow)); }
@@ -282,6 +426,7 @@
         $('dirBreakdownTitle').textContent = (dimensions[state.group_by] || 'Source') + (state.comparison !== 'none' && !isSnapshot(m) ? ' · contributors to movement' : ' · concentration');
         renderTrend(data, m);
         renderBreakdown(data, m);
+        renderShare(data, m);
         renderRows(data, m, dimensions);
     }
     function trendPeriod(row) { return String(row.period || row.period_start || '').slice(0, 10); }
@@ -292,9 +437,9 @@
         var current = data.trend || [], previous = data.comparison_trend || [], per = (data.metadata || {}).period || {};
         if (isSnapshot(metric)) {
             $('dirTrend').innerHTML = '<div class="dir-snapshot-note">This is a live snapshot of the current records.<br>Historical balances require retained snapshots or a validated reconstruction. The selected date range does not turn current allocations or quantities into past balances.</div>';
-            $('dirTrendTable').innerHTML = ''; return;
+            $('dirTrendTable').innerHTML = ''; trendData = null; trendTools(false); return;
         }
-        if (!current.length && !previous.length) { $('dirTrend').innerHTML = '<div class="dir-placeholder">No activity was returned for these periods.</div>'; $('dirTrendTable').innerHTML = ''; return; }
+        if (!current.length && !previous.length) { $('dirTrend').innerHTML = '<div class="dir-placeholder">No activity was returned for these periods.</div>'; $('dirTrendTable').innerHTML = ''; trendData = null; trendTools(false); return; }
         var length = Math.max(current.length, previous.length), values = [], anyPartial = false, unitText = unit(metric);
         current.concat(previous).forEach(function (r) { if (isNumber(r.value)) { values.push(Number(r.value)); } });
         var maximum = Math.max.apply(null, [0].concat(values)), minimum = Math.min.apply(null, [0].concat(values));
@@ -303,7 +448,7 @@
         var y = function (v) { return top + (maximum - v) / (maximum - minimum) * plotHeight; }, zero = y(0), segment = plotWidth / length;
         var svg = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Monthly source values. Blue is current; gray is comparison. Hatched bars are partial months. Select a month to investigate."><title>Current and comparison monthly values</title><defs><pattern id="dirHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#dbe7f5"/><rect width="2.5" height="6" fill="#3574ba"/></pattern><pattern id="dirHatchComparison" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#eef3f9"/><rect width="2.5" height="6" fill="#aebfd3"/></pattern></defs>';
         for (var g = 0; g <= 4; g++) { var tick = minimum + (maximum - minimum) * g / 4, ty = y(tick); svg += '<line class="dir-chart-grid" x1="' + left + '" x2="' + (width - right) + '" y1="' + ty + '" y2="' + ty + '"></line><text class="dir-chart-label" x="' + (left - 8) + '" y="' + (ty + 4) + '" text-anchor="end">' + esc(shortNumber(tick)) + '</text>'; }
-        var rows = []; trendTips = [];
+        var rows = [], csvRows = [], tipTable = !!(window.UIKit && window.UIKit.tipTable); trendTips = [];
         for (var i = 0; i < length; i++) {
             var c = current[i], p = previous[i], period = c ? trendPeriod(c) : '', cp = p ? trendPeriod(p) : '', center = left + segment * (i + .5), barWidth = Math.min(20, segment * .3);
             var cPartial = c && partialMonth(period, per.start || state.start, per.end || state.end), pPartial = p && partialMonth(cp, per.comparison_start || state.comparison_start, per.comparison_end || state.comparison_end);
@@ -313,7 +458,7 @@
                 tip += '<br>Comparison, ' + esc(monthLabel(cp)) + (pPartial ? ' (partial month)' : '') + ': ' + (isNumber(p.value) ? esc(number(p.value)) + ' ' + esc(unitText) : 'unavailable');
                 if (c && isNumber(c.value) && isNumber(p.value)) { var d = Number(c.value) - Number(p.value); tip += '<br>Change: ' + esc((d > 0 ? '+' : '') + number(d)) + (Number(p.value) !== 0 ? ' (' + esc((d > 0 ? '+' : '') + number(d / Math.abs(Number(p.value)) * 100, 1)) + '%)' : ' (no percentage baseline)'); }
             }
-            trendTips.push(tip);
+            trendTips.push(tipTable ? trendTipTable(period, cPartial, c, cp, pPartial, p, unitText) : tip);
             var plain = tip.replace(/<br>/g, '. ').replace(/<[^>]+>/g, '');
             svg += '<g class="dir-chart-month" data-tip="' + i + '"' + (period ? ' tabindex="0" role="button" data-month="' + esc(period) + '" aria-label="' + esc(plain + '. Investigate this month') + '"' : '') + '>';
             if (p && isNumber(p.value)) { var py = y(Number(p.value)); svg += '<rect class="dir-chart-comparison' + (pPartial ? ' dir-chart-partial-comparison' : '') + '"' + (pPartial ? ' fill="url(#dirHatchComparison)"' : '') + ' x="' + (center - barWidth - 2) + '" y="' + Math.min(py, zero) + '" width="' + barWidth + '" height="' + Math.abs(zero - py) + '" rx="2"></rect>'; }
@@ -321,10 +466,36 @@
             svg += '<rect x="' + (center - segment * .45) + '" y="' + top + '" width="' + (segment * .9) + '" height="' + plotHeight + '" fill="transparent"></rect>';
             if (i % Math.max(1, Math.ceil(length / 8)) === 0 || length < 10) { svg += '<text class="dir-chart-label" x="' + center + '" y="' + (height - 20) + '" text-anchor="middle">' + esc(monthLabel(period || cp)) + (cPartial ? '*' : '') + '</text>'; }
             svg += '</g>';
+            csvRows.push([period ? monthLabel(period) : '', c && isNumber(c.value) ? Number(c.value) : '', cp ? monthLabel(cp) : '', p && isNumber(p.value) ? Number(p.value) : '', cPartial && pPartial ? 'Both months partial' : cPartial ? 'Current month partial' : pPartial ? 'Comparison month partial' : '']);
             rows.push('<tr><td>' + (period ? '<button type="button" class="dir-chip" data-month="' + esc(period) + '">' + esc(monthLabel(period)) + '</button>' : 'Unavailable') + '</td><td class="dir-number">' + (c ? esc(number(c.value)) : '—') + '</td><td>' + esc(cp ? monthLabel(cp) : '—') + '</td><td class="dir-number">' + (p ? esc(number(p.value)) : '—') + '</td></tr>');
         }
-        $('dirTrend').innerHTML = svg + '</svg>' + (anyPartial ? '<p class="dir-chart-note">* Hatched bars are partial months: the period does not cover the whole calendar month, so they are not comparable with a full month.</p>' : '') + '<div id="dirTip" class="dir-tip" role="tooltip" hidden></div>';
-        $('dirTrendTable').innerHTML = '<table class="dir-table"><thead><tr><th>Month</th><th class="dir-number">Current</th><th>Comparison month</th><th class="dir-number">Comparison</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+        $('dirTrend').innerHTML = svg + '</svg>' + (anyPartial ? '<p class="dir-chart-note">* Hatched bars are partial months: the period does not cover the whole calendar month, so they are not comparable with a full month.</p>' : '') + '<div id="dirTip" class="dir-tip' + (tipTable ? ' dir-tip-table' : '') + '" role="tooltip" hidden></div>';
+        $('dirTrendTable').innerHTML = '<table class="dir-table uk-skin-table"><thead><tr><th>Month</th><th class="dir-number">Current</th><th>Comparison month</th><th class="dir-number">Comparison</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+        trendData = { head: ['Month', 'Current (' + unitText + ')', 'Comparison month', 'Comparison (' + unitText + ')', 'Note'], rows: csvRows };
+        trendTools(true);
+    }
+    /** The same month figures as the plain tooltip, laid out as the shared hover table. */
+    function trendTipTable(period, cPartial, c, cp, pPartial, p, unitText) {
+        var cell = function (r) { return r && isNumber(r.value) ? esc(number(r.value)) + ' ' + esc(unitText) : 'unavailable'; };
+        var rows = [['Current' + (cPartial ? ' (partial month)' : ''), cell(c), null, '#3574ba']];
+        if (p) {
+            rows.push(['Comparison · ' + esc(monthLabel(cp)) + (pPartial ? ' (partial month)' : ''), cell(p), null, '#c5d5e7']);
+            if (c && isNumber(c.value) && isNumber(p.value)) {
+                var d = Number(c.value) - Number(p.value);
+                rows.push(['Change', esc((d > 0 ? '+' : '') + number(d)), Number(p.value) !== 0 ? esc((d > 0 ? '+' : '') + number(d / Math.abs(Number(p.value)) * 100, 1)) + '%' : 'no % base', null]);
+            }
+        }
+        return window.UIKit.tipTable(esc(period ? monthLabel(period) : 'No current month'), rows, { note: period ? 'Select to investigate this month' : '' });
+    }
+    /** Expand and download for the trend chart (shared kit); hidden while the panel shows a note instead of a chart. */
+    function trendTools(visible) {
+        if (!window.UIKit) { return; }
+        if (visible) {
+            window.UIKit.attachVisual($('dirTrend'), { subtitle: '', fixedHeight: true, rows: function () { return trendData; },
+                title: function () { var m = metricById(state.dataset) || (exploration && exploration.metric); return (m ? plainTitle(m) + ' · ' : '') + $('dirTrendTitle').textContent; } });
+        }
+        var bar = $('dirTrend').parentNode.querySelector('[data-uk-tools-for]');
+        if (bar) { bar.hidden = !visible; }
     }
     function showTip(target, x, y) {
         var tip = $('dirTip'), box = $('dirTrend').getBoundingClientRect(); if (!tip || !target) { return; }
@@ -496,11 +667,11 @@
         if (button.hasAttribute('data-metric')) { investigate(button.getAttribute('data-metric')); }
         if (button.hasAttribute('data-health')) { var item = healthItems[Number(button.getAttribute('data-health'))]; if (item) { investigate(item.dataset, item.filters, item.group_by); } }
         if (button.hasAttribute('data-risk')) { var risk = risks[Number(button.getAttribute('data-risk'))]; if (risk) { investigate(risk.dataset, risk.filters, risk.group_by); } }
-        if (button.hasAttribute('data-remove-filter')) { delete state.filters[button.getAttribute('data-remove-filter')]; state.page = 1; syncControls(); writeState(false); load(false); }
+        if (button.hasAttribute('data-remove-filter')) { removeFilter(button.getAttribute('data-remove-filter')); }
         if (button.hasAttribute('data-retry')) { load(true); return; }
-        if (button.hasAttribute('data-remove-month')) { state.month = ''; state.page = 1; syncControls(); writeState(false); load(false); }
+        if (button.hasAttribute('data-remove-month')) { removeMonth(); }
         if (button.hasAttribute('data-month')) { chooseMonth(button.getAttribute('data-month')); }
-        if (button.hasAttribute('data-breakdown')) { var row = ($('dirBreakdown')._rows || [])[Number(button.getAttribute('data-breakdown'))]; if (row && state.group_by) { state.filters[state.group_by] = String(row.key == null ? '' : row.key); state.page = 1; syncControls(); writeState(false); load(false); } }
+        if (button.hasAttribute('data-breakdown')) { filterByGroup(($('dirBreakdown')._rows || [])[Number(button.getAttribute('data-breakdown'))]); }
         if (button.hasAttribute('data-sort')) { var sort = button.getAttribute('data-sort'); state.direction = state.sort === sort && state.direction === 'desc' ? 'asc' : 'desc'; state.sort = sort; state.page = 1; writeState(false); load(false); }
     });
     root.addEventListener('keydown', function (event) { if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('g[data-month]')) { event.preventDefault(); chooseMonth(event.target.getAttribute('data-month')); } });
@@ -514,5 +685,13 @@
     $('dirTrend').addEventListener('focusin', function (event) { var t = event.target.closest('.dir-chart-month'); if (t) { var r = t.getBoundingClientRect(); showTip(t, r.left + r.width / 2, r.top); } });
     $('dirTrend').addEventListener('focusout', hideTip);
     window.addEventListener('popstate', function () { state = readState(); exploration = null; syncControls(); load(true); });
+    if (window.UIKit) {
+        window.UIKit.context(function () {
+            var filters = appliedItems().map(function (item) { return [item.label, item.value]; });
+            if (overview && overview.metadata) { filters.unshift(['Company', overview.metadata.company || 'Current company']); }
+            return { title: 'Directors’ Dashboard · ' + (viewLabels[state.view] || state.view), filters: filters };
+        });
+        window.UIKit.tables('#directorsRoot .dir-coverage-table');
+    }
     syncControls(); load(true);
 }());

@@ -1046,3 +1046,15 @@
     .expense-table-caption span { display: block; margin-top: 3px; }
     .expense-table-tools { justify-content: flex-start; margin: 12px 0 0; }
 }
+
+/* Shared dashboard kit (v2/assets/ui-kit): room for the chart tools, and let table download menus show over short tables */
+.expense-panel.uk-has-tools > header { padding-right: 80px; }
+.expense-detail-panel.uk-skin-card { overflow: visible; }
+
+/* 3D share donuts (shared kit) and the hover table used by the Chart.js line and bar charts */
+.expense-donut-basis { color: #718393; font-size: 11px; line-height: 1.45; margin: 0; padding: 2px 16px 0; }
+.expense-chart-wrap.expense-donut-wrap { height: auto; padding: 4px 10px 6px; }
+.expense-donut3d { height: 270px; min-height: 0; }
+.expense-donut-wrap .uk-donut-total { padding: 0 6px; }
+.expense-chart-wrap { position: relative; }
+.expense-chart-tip { background: rgba(255, 255, 255, .97); border: 1px solid #c9d6e3; border-radius: 6px; box-shadow: 0 4px 14px rgba(23, 43, 77, .16); display: none; pointer-events: none; position: absolute; z-index: 5; }

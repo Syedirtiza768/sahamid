@@ -211,15 +211,33 @@
 	function renderKpis() {
 		var keys = ['enquiries', 'quotations', 'revised_quotations', 'purchase_orders', 'order_confirmations', 'delivery_challans', 'followups', 'enquiry_responses', 'company_regrets'];
 		var html = '';
+		var current = reportData.current || {};
+		// Exact period each tile covers; values stop at the reported-through date when that is earlier.
+		var period = spanText(current.from, current.to);
+		if (period && current.as_of && current.as_of < current.to) period += ' · reported through ' + dayText(current.as_of, false);
 		$.each(keys, function (_, key) {
 			var item = metric(reportData.current, key);
 			var eventOnly = ['followups', 'enquiry_responses', 'company_regrets'].indexOf(key) >= 0;
 			var value = eventOnly ? 'Captured events; reporting coverage is incomplete' : amountText(item, 'normalized_value') + ' normalized · ' + amountText(item, 'raw_value') + ' raw';
-			html += '<div class="sp-kpi"><div class="sp-kpi-label">' + escapeHtml(metricLabels[key]) + '</div>' +
-				'<div class="sp-kpi-count">' + formatNumber(item.count) + '</div>' +
-				'<div class="sp-kpi-value">' + escapeHtml(value) + '</div></div>';
+			html += '<div class="sp-kpi uk-skin-card"><div class="sp-kpi-label uk-skin-kpi-label">' + escapeHtml(metricLabels[key]) + '</div>' +
+				'<div class="sp-kpi-count uk-skin-kpi-value">' + formatNumber(item.count) + '</div>' +
+				'<div class="sp-kpi-value">' + escapeHtml(value) + '</div>' +
+				(period ? '<span class="uk-kpi-period">' + escapeHtml(period) + '</span>' : '') + '</div>';
 		});
 		$('#sp-kpis').html(html);
+	}
+
+	var MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	// "17 Dec" or "17 Dec 2026" from "2026-12-17".
+	function dayText(dateText, withYear) {
+		var parts = String(dateText || '').substr(0, 10).split('-');
+		if (parts.length !== 3 || !MONTH_NAMES[Number(parts[1]) - 1]) return String(dateText || '');
+		return Number(parts[2]) + ' ' + MONTH_NAMES[Number(parts[1]) - 1] + (withYear ? ' ' + parts[0] : '');
+	}
+	// "1 Dec – 17 Dec 2026", or "1 Dec 2025 – 17 Dec 2026" across a year.
+	function spanText(from, to) {
+		if (!from || !to) return '';
+		return dayText(from, String(from).substr(0, 4) !== String(to).substr(0, 4)) + ' – ' + dayText(to, true);
 	}
 
 	function weekdayName(dateText) {
@@ -555,6 +573,7 @@
 		if (!weekRowCount) weekHtml += '<tr><td colspan="9" class="text-muted">No activity was found in the selected period.</td></tr>';
 		weekHtml += '</tbody>';
 		$('#sp-team-week-table').html(weekHtml);
+		renderTeamDonuts(visibleTeams);
 		if (window.Highcharts) {
 			Highcharts.chart('sp-team-chart', {
 				chart: { type: 'bar', backgroundColor: 'transparent' }, title: { text: null },
@@ -581,6 +600,81 @@
 		renderMatrix();
 	}
 
+	/* ------------------------------------------------------------ 3D team share donuts (shared kit) */
+	// The same shares as the Quote, PO and DC share columns of Team totals, from the same team rows.
+	// A slice lists that team's weekly figures from this report (as in Weekly team detail).
+	var SHARE_DONUTS = [
+		['quotations', 'normalized_value', 'normalized_unknown_count', 'normalized quotation value'],
+		['purchase_orders', 'net_value', 'net_unknown_count', 'customer PO net value'],
+		['delivery_challans', 'normalized_value', 'normalized_unknown_count', 'normalized delivery challan value']
+	];
+
+	function clearDonut(target) {
+		var line = target.previousElementSibling;
+		if (line && line.classList.contains('uk-donut-total')) line.parentNode.removeChild(line);
+		var old = target.getAttribute('data-highcharts-chart');
+		if (old !== null && window.Highcharts && Highcharts.charts[Number(old)]) {
+			try { Highcharts.charts[Number(old)].destroy(); } catch (e) {}
+		}
+	}
+
+	function renderTeamDonuts(visibleTeams) {
+		if (!window.UIKit) return;
+		var current = reportData.current || {};
+		var period = spanText(current.from, current.to);
+		if (period && current.as_of && current.as_of < current.to) period += ' · reported through ' + dayText(current.as_of, false);
+		$.each(SHARE_DONUTS, function (_, def) {
+			var key = def[0], field = def[1], unknownField = def[2], label = def[3];
+			var target = document.getElementById('sp-d-' + key), sub = document.getElementById('sp-d-' + key + '-sub');
+			if (!target) return;
+			var total = metric(current, key);
+			if (total.value_status === 'unavailable' || number(total[unknownField]) > 0) {
+				clearDonut(target);
+				$(sub).text('Share of ' + label + ' by team.');
+				$(target).html('<p class="text-muted">' + escapeHtml(total.value_status === 'unavailable'
+					? 'Values are unavailable for this scope, so shares cannot be shown.'
+					: formatNumber(total[unknownField]) + ' document(s) have no known value, so shares cannot be shown (as in the table).') + '</p>');
+				return;
+			}
+			var data = visibleTeams.map(function (team) {
+				return { name: team.name, key: String(team.id), y: chartFieldAmount(team.metrics[key], field, unknownField) || 0 };
+			});
+			var teamSum = data.reduce(function (sum, item) { return sum + item.y; }, 0);
+			var reportTotal = number(total[field]);
+			$(sub).text('100% = ' + label + ' of the teams shown, ' + period + (Math.abs(teamSum - reportTotal) >= 1
+				? '. The teams add up to ' + formatMoney(teamSum) + ' of the ' + formatMoney(reportTotal) + ' report total, so these shares can differ from the table.'
+				: '.'));
+			if (!data.some(function (item) { return item.y > 0; })) clearDonut(target);
+			UIKit.donut3d(target, {
+				title: 'Team share of ' + label + ' · ' + period,
+				data: data, height: 300, maxSlices: 12,
+				format: formatMoney,
+				empty: 'No ' + label + ' in the selected period.',
+				onSlice: function (slice) {
+					UIKit.sliceDrawer(slice, {
+						title: label.charAt(0).toUpperCase() + label.substr(1), subtitle: period,
+						columns: ['Week starting', 'Team', 'Count', 'Value (PKR)'], numeric: [2, 3],
+						rowsFor: function (keys) {
+							var rows = [];
+							$.each(visibleTeams, function (_, team) {
+								if (keys.indexOf(String(team.id)) < 0) return;
+								$.each(team.weeks || [], function (_, week) {
+									var item = week.metrics && week.metrics[key];
+									if (!item || (!number(item.count) && !number(item[field]))) return;
+									var value = chartFieldAmount(item, field, unknownField);
+									rows.push([week.week_start, team.name, number(item.count), value === null ? 'Unavailable' : Math.round(value * 100) / 100]);
+								});
+							});
+							return rows;
+						},
+						note: 'Weekly figures for this team from the report, as in Weekly team detail. To see the whole report for this team only, choose it in the Teams filter and apply.',
+						empty: 'No weekly figures for this team in the selected period.'
+					});
+				}
+			});
+		});
+	}
+
 	function renderMatrix() {
 		if (!reportData) return;
 		var teamId = String($('#sp-matrix-team').val() || '');
@@ -596,7 +690,7 @@
 		var selectedField = $('#sp-matrix-value').val();
 		var field = key === 'purchase_orders' && selectedField === 'normalized_value' ? 'net_value' : selectedField;
 		var fieldLabel = selectedField === 'count' ? 'Count' : (selectedField === 'raw_value' ? 'Raw value' : (key === 'purchase_orders' ? 'Net value' : 'Normalized value'));
-		var html = '<table class="sp-matrix"><thead><tr><th>Week</th><th>Monday</th><th>Tuesday</th><th>Wednesday</th><th>Thursday</th><th>Friday</th><th>Saturday</th></tr></thead><tbody>';
+		var html = '<table class="sp-matrix uk-skin-table"><thead><tr><th>Week</th><th>Monday</th><th>Tuesday</th><th>Wednesday</th><th>Thursday</th><th>Friday</th><th>Saturday</th></tr></thead><tbody>';
 		$.each(selectedTeam.weeks || [], function (_, week) {
 			html += '<tr><th class="sp-week-label">Week of ' + escapeHtml(week.week_start) + '</th>';
 			for (var dayIndex = 1; dayIndex <= 6; dayIndex++) {
@@ -1028,15 +1122,73 @@
 		renderPoReceipts();
 		renderAdjustments();
 		renderAdminSetup();
+		renderApplied();
 		$('#sp-loading').hide();
 		$('#sp-report-content').show();
+	}
+
+	/* ------------------------------------------------------------ applied filters (shared kit) */
+	// The filters the report on screen was requested with; null for a frozen report loaded by its key.
+	var appliedRequest = null;
+
+	function appliedItems() {
+		var meta = (reportData && reportData.meta) || {};
+		var req = appliedRequest || {};
+		var scope = meta.effective_scope || {};
+		var live = !!appliedRequest;
+		var items = [
+			{ label: 'Period', value: spanText(meta.from || req.from, meta.through || req.to) },
+			{ label: 'Compared with', value: spanText(meta.compare_from || req.compare_from, meta.compare_to || req.compare_to) },
+			{ label: 'Report through', value: dayText(meta.business_cutoff || req.business_cutoff, true) }
+		];
+		if (scope.named_population) {
+			items.push({ label: 'Population', value: scope.named_population.label + ' · v' + scope.named_population.version + (scope.named_population.include_unassigned ? ' · includes unassigned' : ''),
+				clear: live ? function () { reapply({ population_scope: '' }); } : null });
+		}
+		if (live) {
+			var teamIds = req.team_ids || [], people = req.salespeople || [];
+			if (!teamIds.length && !scope.named_population) items.push({ label: 'Teams', value: 'All teams' });
+			$.each(teamIds, function (_, id) {
+				var name = $('#sp-team-filter option').filter(function () { return String(this.value) === String(id); }).first().text() || id;
+				items.push({ label: 'Team', value: name, clear: function () { reapply({ team_ids: $.grep(teamIds, function (x) { return x !== id; }) }); } });
+			});
+			if (!people.length) items.push({ label: 'Salespeople', value: 'All salespeople' });
+			$.each(people, function (_, name) {
+				items.push({ label: 'Salesperson', value: name, clear: function () { reapply({ salespeople: $.grep(people, function (x) { return x !== name; }) }); } });
+			});
+		} else if (scope.kind) {
+			items.push({ label: 'Scope', value: String(scope.kind).replace(/_/g, ' ') });
+		}
+		if (reportData && reportData.frozen_run && reportData.frozen_run.run_key) items.push({ label: 'Frozen report', value: reportData.frozen_run.run_key });
+		return items;
+	}
+
+	// Removing a chip reloads the report as "Apply filters" does, with the loaded filters less the one removed.
+	function reapply(change) {
+		var req = $.extend({}, appliedRequest, change);
+		var form = $('#sp-filter-form');
+		$.each(['from', 'to', 'business_cutoff', 'compare_from', 'compare_to'], function (_, key) { form.find('[name="' + key + '"]').val(req[key]); });
+		$('#sp-population-filter').val(req.population_scope || '').trigger('change.select2');
+		$('#sp-team-filter').val(req.team_ids || []).trigger('change.select2');
+		$('#sp-salesperson-filter').val(req.salespeople || []).trigger('change.select2');
+		loadReport();
+	}
+
+	function renderApplied() {
+		if (!window.UIKit || !reportData) return;
+		var generated = reportData.meta && reportData.meta.generated_at ? String(reportData.meta.generated_at) : '';
+		UIKit.chips(document.getElementById('sp-applied'), appliedItems(), {
+			meta: generated ? 'Calculated at ' + generated.substr(11, 5) + ', ' + dayText(generated, true) : '',
+			reset: function () { reapply({ population_scope: '', team_ids: [], salespeople: [] }); }
+		});
 	}
 
 	function loadReport() {
 		clearMessage();
 		$('#sp-loading').show();
 		$('#sp-report-content').hide();
-		$.getJSON(apiUrl, currentFilters())
+		var requested = currentFilters();
+		$.getJSON(apiUrl, requested)
 			.done(function (response) {
 				if (response.status !== 'success') {
 					showMessage(response.message || 'The report could not be loaded.');
@@ -1044,6 +1196,7 @@
 					return;
 				}
 				reportData = response;
+				appliedRequest = requested;
 				renderAll();
 			})
 			.fail(function (xhr) {
@@ -1064,6 +1217,7 @@
 					return;
 				}
 				reportData = response;
+				appliedRequest = filters;
 				$('#sp-run-key').val(response.frozen_run.run_key);
 				renderAll();
 				showMessage('Frozen report saved. Key: ' + response.frozen_run.run_key, 'success');
@@ -1084,6 +1238,7 @@
 			.done(function (response) {
 				if (response.status !== 'success') { showMessage(response.message || 'The frozen report could not be loaded.'); return; }
 				reportData = response;
+				appliedRequest = null;
 				$('#sp-run-key').val(response.frozen_run && response.frozen_run.run_key ? response.frozen_run.run_key : runKey);
 				renderAll();
 			})
@@ -1565,6 +1720,17 @@
 		$('#sp-population-filter').select2({ width: '100%', placeholder: 'Choose approved population', allowClear: true });
 		$('#sp-team-filter').select2({ width: '100%', placeholder: 'All teams', closeOnSelect: false });
 		$('#sp-salesperson-filter').select2({ width: '100%', placeholder: 'All salespeople', closeOnSelect: false });
+	}
+
+	if (window.UIKit) {
+		UIKit.context(function () {
+			var tab = $.trim($('#sales-performance-app .sp-tabs li.active a').text());
+			return {
+				title: 'Commercial Performance Report' + (tab ? ' · ' + tab : ''),
+				filters: reportData ? $.map(appliedItems(), function (item) { return [[item.label, item.value]]; }) : []
+			};
+		});
+		UIKit.tables('#sp-daily-table, #sp-period-table, #sp-week-table, #sp-team-table, #sp-team-week-table, #sp-cumulative-table, #sp-weekly-benchmark-table, #sp-weekday-benchmark-table, #sp-followup-table');
 	}
 
 	loadReport();

@@ -84,6 +84,7 @@ include_once('../v3/includes/header.php');
 include_once('../v3/includes/sidebar.php');
 ?>
 <link rel="stylesheet" href="<?php echo $NewRootPath; ?>v3/assets/salesPerformanceReport.css">
+<?php include __DIR__ . '/includes/uiKit.php'; ?>
 <style>
 	#sd-app { --sd-navy: #12253f; --sd-navy-2: #1d3a5f; --sd-ink: #1b2a3a; --sd-ink-2: #4f5f70; --sd-muted: #7a8896; --sd-line: #e3e8ee; --sd-bg: #f3f6f9;
 		--sd-q: #1976d2; --sd-po: #13a073; --sd-dc: #e9a82a; --sd-focus: #7b5cc9; --sd-enq: #22a6c8; --sd-fu: #d0587e; --sd-inv: #5c6bc0; --sd-warn: #b8382b; }
@@ -134,6 +135,7 @@ include_once('../v3/includes/sidebar.php');
 	.sd-card-foot.sd-muted { font-weight: 500; color: var(--sd-muted); }
 	.sd-chart { height: 240px; }
 	.sd-chart-sm { height: 200px; }
+	.sd-donut { height: 300px; }
 	.sd-note { background: var(--sd-navy); color: #e8eef5; border-radius: 12px; padding: 14px 18px; font-size: 13.5px; line-height: 1.55; margin-bottom: 16px; }
 	.sd-note strong { color: #fff; }
 	.sd-section-title { font-size: 13px; font-weight: 700; color: var(--sd-ink-2); text-transform: uppercase; letter-spacing: .5px; margin: 6px 0 10px; }
@@ -187,9 +189,9 @@ include_once('../v3/includes/sidebar.php');
 	}
 </style>
 
-<div class="content-wrapper sp-page" id="sd-app">
+<div class="content-wrapper sp-page uk-page" id="sd-app">
 	<section class="content">
-		<div class="sd-hero">
+		<div class="sd-hero uk-hero">
 			<div class="sd-hero-title">
 				<div class="sd-eyebrow">S.A. Hamid &amp; Co. · live ERP data</div>
 				<h1>Sales Performance Dashboard</h1>
@@ -224,6 +226,7 @@ include_once('../v3/includes/sidebar.php');
 			</div>
 			<div class="sd-filter-hint">Weeks run Monday to Sunday. The last week in the range is the <strong>focus week</strong> compared against the rest. Per-day rates count Monday to Saturday reporting days.</div>
 		</div>
+		<div class="uk-applied" id="sd-applied"></div>
 
 		<div id="sd-errors"></div>
 		<div id="sd-loading" class="sd-loading"><i class="fa fa-circle-o-notch fa-spin"></i> Reading enquiries, quotations, POs, DCs, invoices and follow-ups from the ERP…</div>
@@ -283,6 +286,12 @@ include_once('../v3/includes/sidebar.php');
 			<div class="sd-view" data-view="teams">
 				<div class="sd-section-title" id="tm-title-all">Performance by team</div>
 				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="tm-table"></table></div></div>
+				<div class="sd-section-title">Value share by team</div>
+				<div class="sd-pills" id="tm-share-pills"></div>
+				<div class="sd-grid sd-grid-2">
+					<div class="sd-card uk-skin-card"><h3 class="uk-skin-title" id="tm-d-all-h">Team share</h3><div class="sd-card-sub" id="tm-d-all-sub"></div><div id="tm-d-all" class="sd-donut"></div></div>
+					<div class="sd-card uk-skin-card"><h3 class="uk-skin-title" id="tm-d-focus-h">Focus week team share</h3><div class="sd-card-sub" id="tm-d-focus-sub"></div><div id="tm-d-focus" class="sd-donut"></div></div>
+				</div>
 				<div class="sd-grid sd-grid-2">
 					<div class="sd-card"><h3>Quotation value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-q" class="sd-chart-sm"></div></div>
 					<div class="sd-card"><h3>PO value</h3><div class="sd-card-sub">PKR millions</div><div id="tm-c-po" class="sd-chart-sm"></div></div>
@@ -344,6 +353,8 @@ include_once('../v3/includes/sidebar.php');
 			<!-- Salespeople -->
 			<div class="sd-view" data-view="people">
 				<div class="sd-pills" id="pp-pills"></div>
+				<div class="sd-pills" id="pp-share-pills"></div>
+				<div class="sd-card uk-skin-card" style="margin-bottom:16px"><h3 class="uk-skin-title" id="pp-d-h">Salesperson share</h3><div class="sd-card-sub" id="pp-d-sub"></div><div id="pp-d" class="sd-donut"></div></div>
 				<div class="sd-card" style="margin-bottom:16px"><div class="table-responsive"><table class="sd-table" id="pp-table"></table></div></div>
 			</div>
 
@@ -405,7 +416,7 @@ include_once('../v3/includes/sidebar.php');
 	var VIEWS = ['overview', 'weekly', 'teams', 'weekdays', 'stats', 'monthly', 'people', 'checks', 'methods'];
 
 	var D = null, ROWS = [], TEAMS = [], TEAM_COLOR = {}, WEEKS = [], charts = {};
-	var S = { view: 'overview', off: Object.create(null), basis: 'mixed', rev: false, team: null, wdMetric: 'q', month: null, ppScope: 'all' };
+	var S = { view: 'overview', off: Object.create(null), basis: 'mixed', rev: false, team: null, wdMetric: 'q', month: null, ppScope: 'all', share: 'q' };
 
 	function el(id) { return document.getElementById(id); }
 	function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -545,9 +556,11 @@ include_once('../v3/includes/sidebar.php');
 	}
 
 	/* ------------------------------------------------------------ shared pieces */
-	function kpi(label, value, sub, color, title) {
-		return '<div class="sd-kpi"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="sd-kpi-label">' + esc(label) + '</div><div class="sd-kpi-value">' + value + '</div><div class="sd-kpi-sub">' + sub + '</div><div class="sd-kpi-bar" style="background:' + color + '"></div></div>';
+	function kpi(label, value, sub, color, title, period) {
+		return '<div class="sd-kpi"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="sd-kpi-label">' + esc(label) + '</div><div class="sd-kpi-value">' + value + '</div>' +
+			'<div class="sd-kpi-sub">' + sub + (period ? '<span class="uk-kpi-period">' + esc(period) + '</span>' : '') + '</div><div class="sd-kpi-bar" style="background:' + color + '"></div></div>';
 	}
+	function periodText() { return D ? dm(D.period.from) + ' ' + D.period.from.substr(0, 4) + ' – ' + dm(D.period.asOf) + ' ' + D.period.asOf.substr(0, 4) : ''; }
 	// The leading team for a measure. "Unassigned" is not a team, so it only leads when it is all that is shown.
 	function leaderOf(tm, metric) {
 		var best = null, keys = Object.keys(tm);
@@ -561,17 +574,75 @@ include_once('../v3/includes/sidebar.php');
 
 	function qLabel() { return S.rev ? 'quotations and revisions' : 'quotations'; }
 
+	/* ------------------------------------------------------------ 3D share donuts (shared kit) */
+	// A slice is a team's (or salesperson's) part of one value measure, worked out from the same rows,
+	// valuation and revision settings as the tables. Clicking a slice lists the documents behind it.
+	var SHARE_METRICS = [['q', 'Quotation value'], ['po', 'PO value'], ['dc', 'DC value'], ['inv', 'Invoiced value']];
+	var DOC_COLUMNS = ['Date', 'Document', 'Sales case', 'Salesperson', 'Team', 'Value (PKR)'];
+	var donuts = {};
+	function shareLabel(m) { return m === 'q' ? 'quotation activity value' + (S.rev ? ' (revisions included)' : '') : m === 'po' ? 'PO value' : m === 'dc' ? 'DC value' : 'invoiced value'; }
+	function shareTitle(m) { var s = shareLabel(m); return s.charAt(0).toUpperCase() + s.substr(1); }
+	function sharePills() {
+		return SHARE_METRICS.map(function (o) { return '<button type="button" class="sd-pill" data-share="' + o[0] + '" aria-pressed="' + (S.share === o[0]) + '">' + esc(o[1]) + '</button>'; }).join('');
+	}
+	function docRows(rows, m, field, keys) {
+		var set = {};
+		keys.forEach(function (k) { set[k] = true; });
+		return rows.filter(function (r) { return metricOf(r) === m && set[r[field]]; })
+			.sort(function (a, b) { return (valueOf(b) || 0) - (valueOf(a) || 0) || b.date.localeCompare(a.date); })
+			.map(function (r) { var v = valueOf(r); return [r.date, r.doc.replace(/#\d+$/, ''), { html: caseLink(r.case) }, r.person, r.team, v == null ? '' : Math.round(v * 100) / 100]; });
+	}
+	/** Draws a share donut of measure m by field ('team' or 'person') over rows; scope says which dates. */
+	function shareDonut(id, rows, m, field, scope) {
+		var target = el(id);
+		if (!target || !window.UIKit) return;
+		var sums = {}, order = [];
+		rows.forEach(function (r) {
+			if (metricOf(r) !== m) return;
+			var v = valueOf(r);
+			if (v == null) return;
+			if (!(r[field] in sums)) { sums[r[field]] = 0; order.push(r[field]); }
+			sums[r[field]] += v;
+		});
+		var data = order.map(function (k) { return { name: field === 'team' ? teamShort(k) : k, key: k, y: sums[k], color: field === 'team' ? TEAM_COLOR[k] : null }; });
+		delete donuts[id];
+		if (!data.some(function (d) { return d.y > 0; })) {
+			var line = target.previousElementSibling;
+			if (line && line.classList.contains('uk-donut-total')) line.remove();
+		}
+		UIKit.donut3d(target, {
+			title: (field === 'team' ? 'Team' : 'Salesperson') + ' share of ' + shareLabel(m) + ' · ' + scope,
+			data: data, height: 300, maxSlices: 10,
+			format: function (v) { return pkrM(v, 2); },
+			empty: 'No ' + shareLabel(m) + ' for the teams selected in ' + scope + '.',
+			onReady: function (c) { donuts[id] = c; },
+			onSlice: function (slice) {
+				var keys = slice.members ? slice.members.map(function (x) { return x.key != null ? x.key : x.name; }) : [slice.key];
+				var list = docRows(rows, m, field, keys);
+				var blankN = list.filter(function (x) { return x[5] === ''; }).length;
+				UIKit.sliceDrawer(slice, {
+					title: shareTitle(m), subtitle: scope, columns: DOC_COLUMNS, numeric: [5],
+					rowsFor: function () { return list; },
+					note: blankN ? plural(blankN, 'document') + ' listed here ' + (blankN === 1 ? 'has' : 'have') + ' no value on this basis (for example no priced lines, or no value without GST on the chosen valuation), so ' + (blankN === 1 ? 'it adds' : 'they add') + ' nothing to the slice.' : null
+				});
+			}
+		});
+	}
+	function reflowDonuts() {
+		Object.keys(donuts).forEach(function (k) { if (donuts[k] && el(k) && el(k).offsetParent) { try { donuts[k].reflow(); } catch (e) {} } });
+	}
+
 	/* ------------------------------------------------------------ views */
 	function renderOverview(rows, wm) {
 		var tot = blank();
 		rows.forEach(function (r) { add(tot, r); });
-		var f = focus(), fw = wm[f.start];
+		var f = focus(), fw = wm[f.start], pt = periodText();
 		el('ov-kpis').innerHTML =
-			kpi('Quotation value', pkrM(tot.q.v), num(tot.q.n) + ' ' + qLabel() + (S.rev ? '' : ' · ' + num(tot.rq.n) + ' revisions not included'), C.q, pkrM(tot.q.v, 3)) +
-			kpi('PO value', pkrM(tot.po.v), num(tot.po.n) + ' purchase orders received', C.po, pkrM(tot.po.v, 3)) +
-			kpi('DC value', pkrM(tot.dc.v), num(tot.dc.n) + ' delivery challans' + (excludedTotal('dc') ? ' · approved exclusions applied' : ''), C.dc, pkrM(tot.dc.v, 3)) +
-			kpi('Invoiced value', pkrM(tot.inv.v), num(tot.inv.n) + ' invoices posted', C.inv, pkrM(tot.inv.v, 3)) +
-			kpi(weekName(f) + ' quoted', pkrM(fw.q.v), esc(f.range) + ' · ' + num(fw.q.n) + ' ' + qLabel(), C.focus, pkrM(fw.q.v, 3));
+			kpi('Quotation value', pkrM(tot.q.v), num(tot.q.n) + ' ' + qLabel() + (S.rev ? '' : ' · ' + num(tot.rq.n) + ' revisions not included'), C.q, pkrM(tot.q.v, 3), pt) +
+			kpi('PO value', pkrM(tot.po.v), num(tot.po.n) + ' purchase orders received', C.po, pkrM(tot.po.v, 3), pt) +
+			kpi('DC value', pkrM(tot.dc.v), num(tot.dc.n) + ' delivery challans' + (excludedTotal('dc') ? ' · approved exclusions applied' : ''), C.dc, pkrM(tot.dc.v, 3), pt) +
+			kpi('Invoiced value', pkrM(tot.inv.v), num(tot.inv.n) + ' invoices posted', C.inv, pkrM(tot.inv.v, 3), pt) +
+			kpi(weekName(f) + ' quoted', pkrM(fw.q.v), num(fw.q.n) + ' ' + qLabel(), C.focus, pkrM(fw.q.v, 3), f.range + ' ' + f.start.substr(0, 4));
 		lineChart('ov-c-q', series(wm, 'q'), C.q, 'Quotation value');
 		lineChart('ov-c-po', series(wm, 'po'), C.po, 'PO value');
 		lineChart('ov-c-dc', series(wm, 'dc'), C.dc, 'DC value');
@@ -675,6 +746,14 @@ include_once('../v3/includes/sidebar.php');
 		var tm = byTeam(rows);
 		el('tm-table').innerHTML = teamTable(tm, true, WEEKS.some(function (w) { return fuKnown(w.start); }));
 		var cats = teams.map(teamShort), colors = teams.map(function (t) { return TEAM_COLOR[t]; });
+		el('tm-share-pills').innerHTML = sharePills();
+		var sm = S.share, allScope = first.label + '–' + f.label + ' · ' + periodText(), focusScope = weekName(f) + ' · ' + f.range + ' ' + f.start.substr(0, 4);
+		el('tm-d-all-h').textContent = 'Team share of ' + shareLabel(sm);
+		el('tm-d-all-sub').textContent = '100% = ' + shareLabel(sm) + ' of the teams shown, ' + allScope;
+		shareDonut('tm-d-all', rows, sm, 'team', allScope);
+		el('tm-d-focus-h').textContent = weekName(f) + ' team share of ' + shareLabel(sm);
+		el('tm-d-focus-sub').textContent = '100% = ' + shareLabel(sm) + ' of the teams shown, ' + focusScope;
+		shareDonut('tm-d-focus', rows.filter(function (r) { return r.wk === f.start; }), sm, 'team', focusScope);
 		['q', 'po', 'dc', 'inv'].forEach(function (m) { barChart('tm-c-' + m, cats, teams.map(function (t) { return tm[t][m].v; }), colors, MEASURES[m].label + ' value'); });
 		var lq = leaderOf(tm, 'q'), lpo = leaderOf(tm, 'po'), ldc = leaderOf(tm, 'dc'), linv = leaderOf(tm, 'inv');
 		el('tm-note').innerHTML = teams.length < 2 ? 'Only one team is selected.' :
@@ -862,6 +941,11 @@ include_once('../v3/includes/sidebar.php');
 		var f = focus();
 		el('pp-pills').innerHTML = [['all', 'All ' + WEEKS.length + ' weeks'], ['focus', weekName(f)]].map(function (o) { return '<button type="button" class="sd-pill" data-pp="' + o[0] + '" aria-pressed="' + (S.ppScope === o[0]) + '">' + esc(o[1]) + '</button>'; }).join('');
 		var src = S.ppScope === 'focus' ? rows.filter(function (r) { return r.wk === f.start; }) : rows;
+		var ppScopeText = S.ppScope === 'focus' ? weekName(f) + ' · ' + f.range + ' ' + f.start.substr(0, 4) : WEEKS[0].label + '–' + f.label + ' · ' + periodText();
+		el('pp-share-pills').innerHTML = sharePills();
+		el('pp-d-h').textContent = 'Salesperson share of ' + shareLabel(S.share);
+		el('pp-d-sub').textContent = '100% = ' + shareLabel(S.share) + ' of the teams shown, ' + ppScopeText + '. Smaller shares are grouped as Other.';
+		shareDonut('pp-d', src, S.share, 'person', ppScopeText);
 		var m = {};
 		src.forEach(function (r) { var k = r.person; if (!m[k]) m[k] = { name: k, team: r.team, b: blank() }; add(m[k].b, r); });
 		var people = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.b.q.v - a.b.q.v || a.name.localeCompare(b.name); });
@@ -964,6 +1048,7 @@ include_once('../v3/includes/sidebar.php');
 		document.querySelectorAll('.sd-view').forEach(function (v) { v.style.display = v.getAttribute('data-view') === S.view ? '' : 'none'; });
 		document.querySelectorAll('.sd-tab').forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-view') === S.view); });
 		Object.keys(charts).forEach(function (k) { if (charts[k] && el(k) && el(k).offsetParent) charts[k].reflow(); });
+		reflowDonuts();
 		if (S.view === 'overview') window.reflowSalesReportCharts();
 	}
 	function render() {
@@ -984,6 +1069,43 @@ include_once('../v3/includes/sidebar.php');
 		renderChecks(rows);
 		showView();
 		syncUrl();
+		renderApplied();
+	}
+
+	/* ------------------------------------------------------------ applied filters (shared kit) */
+	function optionText(id) { var s = el(id); return s && s.selectedIndex >= 0 ? s.options[s.selectedIndex].text : ''; }
+	function appliedFilters() {
+		var off = TEAMS.filter(function (t) { return S.off[t]; });
+		return [
+			['Period', optionText('f-range') + ' · ' + periodText()],
+			['Teams', off.length ? list(shownTeams()) : 'All teams'],
+			['Quotation activity valuation', optionText('f-basis')],
+			['Revised quotations', optionText('f-rev')]
+		];
+	}
+	function renderApplied() {
+		if (!window.UIKit || !D) return;
+		var items = [{ label: 'Period', value: optionText('f-range') + ' · ' + periodText(), clear: el('f-range').value === 'mtd' ? null : function () { el('f-range').value = 'mtd'; syncDates(); load(); } }];
+		var off = TEAMS.filter(function (t) { return S.off[t]; });
+		if (!off.length) items.push({ label: 'Teams', value: 'All ' + TEAMS.length });
+		off.forEach(function (t) { items.push({ label: 'Left out', value: t, clear: function () { S.off[t] = false; render(); } }); });
+		if (S.basis !== 'mixed') items.push({ label: 'Valuation', value: optionText('f-basis'), clear: function () { S.basis = 'mixed'; el('f-basis').value = 'mixed'; render(); } });
+		if (S.rev) items.push({ label: 'Revised quotations', value: 'Counted as quotations', clear: function () { S.rev = false; el('f-rev').value = '0'; render(); } });
+		UIKit.chips(el('sd-applied'), items, {
+			meta: 'Read from the ERP at ' + String(D.generatedAt).substr(11, 5) + ' · ' + num(D.rows.length) + ' documents',
+			reset: function () {
+				S.off = Object.create(null); S.basis = 'mixed'; S.rev = false;
+				el('f-basis').value = 'mixed'; el('f-rev').value = '0';
+				if (el('f-range').value !== 'mtd') { el('f-range').value = 'mtd'; syncDates(); load(); } else { render(); }
+			}
+		});
+	}
+	if (window.UIKit) {
+		UIKit.context(function () {
+			var tab = document.querySelector('.sd-tab[data-view="' + S.view + '"]');
+			return { title: 'Sales Performance Dashboard · ' + (tab ? tab.textContent.replace(/\d+\s*$/, '').trim() : ''), filters: D ? appliedFilters() : [] };
+		});
+		UIKit.tables('#sd-app .sd-table, #sd-app .sd-heat, #sd-app .sr-table');
 	}
 
 	function syncUrl() {
@@ -1121,6 +1243,9 @@ include_once('../v3/includes/sidebar.php');
 	el('wd-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-wd]'); if (!b) return; S.wdMetric = b.getAttribute('data-wd'); render(); });
 	el('mo-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-month]'); if (!b) return; S.month = b.getAttribute('data-month'); render(); });
 	el('pp-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-pp]'); if (!b) return; S.ppScope = b.getAttribute('data-pp'); render(); });
+	['tm-share-pills', 'pp-share-pills'].forEach(function (id) {
+		el(id).addEventListener('click', function (e) { var b = e.target.closest('[data-share]'); if (!b) return; S.share = b.getAttribute('data-share'); render(); });
+	});
 	el('f-range').addEventListener('change', function () { syncDates(); if (this.value !== 'custom') load(); });
 	el('f-apply').addEventListener('click', load);
 	el('sd-refresh').addEventListener('click', load);
@@ -1128,6 +1253,7 @@ include_once('../v3/includes/sidebar.php');
 	el('sd-print').addEventListener('click', function () {
 		document.querySelectorAll('.sd-view').forEach(function (v) { v.style.display = ''; });
 		Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].reflow(); });
+		reflowDonuts();
 		setTimeout(function () { window.print(); showView(); }, 300);
 	});
 	window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { if (charts[k] && el(k) && el(k).offsetParent) charts[k].reflow(); }); });

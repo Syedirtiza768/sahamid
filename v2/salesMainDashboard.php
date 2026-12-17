@@ -459,7 +459,7 @@ $calcCharts = [
 	'cPoP' => 'Invoice value for the current range against the same buckets one year earlier (invoice date + 1 year).',
 	'cScore' => 'Running total of invoice value against running total of target. Above the dotted line means ahead of target.',
 	'cVolume' => 'Invoiced + Shop DC + Cart + Pending DC (Pending DC List rule). The slices use different dates and bases, so the shares are indicative.',
-	'cBrand' => 'Invoice value by manufacturer (manufacturers_name), top six. The rest are left out of the pie.',
+	'cBrand' => 'Invoice value by manufacturer (manufacturers_name), top six. All other brands are one slice: the total of the Self Brand chart (all invoice value in range) less the top six.',
 	'cSelf' => 'Invoice value split by stockmaster.mbflag: M = Self Brand, B = Other Brand, anything else = Unspecified.',
 ];
 ?>
@@ -544,11 +544,19 @@ $calcCharts = [
 		.sk { color: transparent !important; border-radius: 5px; background: #eee; background-image: linear-gradient(90deg, #eee, #f5f5f5, #eee); background-size: 200px 100%; background-repeat: no-repeat; animation: sk 1.2s ease-in-out infinite; display: inline-block; min-height: 1em; min-width: 90px; }
 		.sd-chart.sk { display: block; min-height: 240px; }
 
+		/* 3D share donuts (shared kit): what 100% is, and room for the total line above the donut. */
+		.sd-donut-sub { margin: 0 0 2px; font-size: 12px; color: #74828f; line-height: 1.4; }
+		#sdApp .sd-chart.sd-donut { height: 280px; }
+
+		/* Shared dashboard kit: it styles the content column only; the sidebar and top bar keep this page's look. */
+		main.sd-content.uk-page { flex: 1 0 auto; }
+
 		@media (max-width: 1100px) { .sd-kpis { grid-template-columns: repeat(2, 1fr); } .sd-charts { grid-template-columns: 1fr; } }
 		@media (max-width: 720px) { .sd-sidebar { display: none; } .sd-kpis { grid-template-columns: 1fr; } }
 	</style>
 </head>
 <body>
+	<?php include __DIR__ . '/includes/uiKit.php'; // after Highcharts (in <head>) and after this page's styles ?>
 	<aside class="sd-sidebar">
 		<div class="sd-brand"><span class="sd-cube"><i class="fa fa-cube"></i></span><span>Dashboards</span></div>
 		<div class="sd-divider"></div>
@@ -578,7 +586,7 @@ $calcCharts = [
 			</div>
 		</header>
 
-		<main class="sd-content">
+		<main class="sd-content uk-page" id="sdApp">
 			<div class="sd-page-head">
 				<h1 class="sd-page-title">SALES MAIN DASHBOARD</h1>
 				<div class="sd-meta">
@@ -616,25 +624,26 @@ $calcCharts = [
 						</select>
 					</div>
 				</div>
+				<div class="uk-applied" id="sdApplied"></div>
 
 				<div class="sd-kpis" id="sdKpis">
 					<?php
 					$kpiTitles = ['Total Sales Target', 'Total Invoice Value', 'Total Pending DC Value', 'PO Received Value', 'CRV', 'CSV', 'Outstanding', 'Total OC Value', 'Total Business Volume', 'Total Proper Sale', 'Shop DC', 'Cart Value'];
 					foreach ($kpiTitles as $i => $t) {
-						echo '<div class="sd-kpi"><div class="k-title">' . htmlspecialchars($t) . '</div><div class="k-value" data-k="' . $i . '"><span class="sk">&nbsp;</span></div><div class="k-calc">' . htmlspecialchars($calcKpis[$i]) . '</div></div>';
+						echo '<div class="sd-kpi"><div class="k-title uk-skin-kpi-label">' . htmlspecialchars($t) . '</div><div class="k-value uk-skin-kpi-value" data-k="' . $i . '"><span class="sk">&nbsp;</span></div><span class="uk-kpi-period" data-kp="' . $i . '"></span><div class="k-calc">' . htmlspecialchars($calcKpis[$i]) . '</div></div>';
 					}
 					?>
 				</div>
 
 				<div class="sd-charts">
-					<div class="sd-chart-card"><h4>Sales vs Target vs Pending DC</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cBar']); ?></p><div id="cBar" class="sd-chart sk"></div></div>
-					<div class="sd-chart-card"><h4>Period over Period Chart</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cPoP']); ?></p><div id="cPoP" class="sd-chart sk"></div></div>
-					<div class="sd-chart-card"><h4>Score Curve</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cScore']); ?></p><div id="cScore" class="sd-chart sk"></div></div>
-					<div class="sd-chart-card"><h4>Business Volume Breakup</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cVolume']); ?></p><div id="cVolume" class="sd-chart sk"></div></div>
-					<div class="sd-chart-card"><h4>Brand Wise Sales Breakup</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cBrand']); ?></p><div id="cBrand" class="sd-chart sk"></div></div>
-					<div class="sd-chart-card"><h4>Self Brand Sales Breakup</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cSelf']); ?></p><div id="cSelf" class="sd-chart sk"></div></div>
-					<div class="sd-chart-card full">
-						<h4>Top Items</h4>
+					<div class="sd-chart-card uk-skin-card"><h4 class="uk-skin-title uk-card-title">Sales vs Target vs Pending DC</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cBar']); ?></p><div id="cBar" class="sd-chart sk"></div></div>
+					<div class="sd-chart-card uk-skin-card"><h4 class="uk-skin-title uk-card-title">Period over Period Chart</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cPoP']); ?></p><div id="cPoP" class="sd-chart sk"></div></div>
+					<div class="sd-chart-card uk-skin-card"><h4 class="uk-skin-title uk-card-title">Score Curve</h4><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cScore']); ?></p><div id="cScore" class="sd-chart sk"></div></div>
+					<div class="sd-chart-card uk-skin-card"><h4 class="uk-skin-title uk-card-title">Business Volume Breakup</h4><p class="sd-donut-sub">100% = Invoiced + Shop DC + Cart + Pending DC. It includes Cart, so it is more than Total Business Volume; the parts use different dates.</p><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cVolume']); ?></p><div id="cVolume" class="sd-chart sd-donut sk"></div></div>
+					<div class="sd-chart-card uk-skin-card"><h4 class="uk-skin-title uk-card-title">Brand Wise Sales Breakup</h4><p class="sd-donut-sub">100% = all invoice value in the range: the top six brands and all other brands together.</p><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cBrand']); ?></p><div id="cBrand" class="sd-chart sd-donut sk"></div></div>
+					<div class="sd-chart-card uk-skin-card"><h4 class="uk-skin-title uk-card-title">Self Brand Sales Breakup</h4><p class="sd-donut-sub">100% = all invoice value in the range, split by item type.</p><p class="c-calc"><?php echo htmlspecialchars($calcCharts['cSelf']); ?></p><div id="cSelf" class="sd-chart sd-donut sk"></div></div>
+					<div class="sd-chart-card full uk-skin-card">
+						<h4 class="uk-skin-title uk-card-title">Top Items</h4>
 							<p class="c-calc">Top ten stock codes by invoice value in range. Qty = sum of invoice quantity × option quantity.</p>
 						<div id="sdTable"><div class="sd-loading">Loading…</div></div>
 					</div>
@@ -647,6 +656,11 @@ $calcCharts = [
 		var BLUE = '#2E79F6', PURPLE = '#3C3160', GREY = '#D9D9D9', LPURPLE = '#6C5CB0', LBLUE = '#8FB6FB';
 		var PIE_COLORS = [BLUE, PURPLE, GREY, LPURPLE, LBLUE, '#A9A9A9'];
 		var charts = {};
+		// Server date and the user's own scope, so the period shown matches the one the server applies.
+		var SD_TODAY = <?php echo json_encode(date('Y-m-d')); ?>;
+		var SD_SELF = <?php echo json_encode($selType === 'self' ? (string)$smanName : null); ?>;
+		// KPIs that are not totals for the selected range (see "How calculated").
+		var SD_KPI_BASIS = { 0: 'Annual target · not prorated', 6: 'Current balance · not date-filtered', 11: 'Current issue · not date-filtered' };
 
 		Highcharts.setOptions({
 			lang: { thousandsSep: ',' },
@@ -660,9 +674,10 @@ $calcCharts = [
 		function kAxis() { return { title: { text: null }, labels: { formatter: function () { return (this.value / 1000) + 'k'; } } }; }
 		function mk(id, cfg) { if (charts[id]) { charts[id].destroy(); } document.getElementById(id).classList.remove('sk'); charts[id] = Highcharts.chart(id, cfg); }
 
+		// Flat pie: only used if the shared kit (3D donuts) is not on the page.
 		function pie(id, data, title) {
 			document.getElementById(id).classList.remove('sk');
-			if (!hasData(data)) { if (charts[id]) charts[id].destroy(); document.getElementById(id).innerHTML = '<div class="sd-empty" style="padding-top:100px;">No data for this period.</div>'; return; }
+			if (!hasData(data)) { if (charts[id]) { charts[id].destroy(); charts[id] = null; } document.getElementById(id).innerHTML = '<div class="sd-empty" style="padding-top:100px;">No data for this period.</div>'; return; }
 			mk(id, {
 				chart: { type: 'pie' }, title: { text: null }, colors: PIE_COLORS,
 				tooltip: { pointFormat: '<b>Rs {point.y:,.0f}</b> ({point.percentage:.1f}%)' },
@@ -671,11 +686,103 @@ $calcCharts = [
 			});
 		}
 
+		/* ---- 3D share donuts with click-through (shared kit) ---- */
+		var SD_ROOT = <?php echo json_encode($NewRootPath); ?>;
+		var SD_RES = null, SD_VIEW = null; // the payload on screen, and the filters it was read with
+		// Existing ERP reports that list the records behind a slice (Reports > Sales / Inventory). They open in a new tab.
+		var SD_REPORTS = {
+			invoices: { href: SD_ROOT + 'v2/salesPersonInvoices.php', text: 'Open SalesPerson Monthly Invoices', newTab: true },
+			shopDC: { href: SD_ROOT + 'shopDCList.php', text: 'Open Shop DC List', newTab: true },
+			cart: { href: SD_ROOT + 'v2/cartreport.php', text: 'Open Cart Report', newTab: true },
+			pendingDC: { href: SD_ROOT + 'v2/pendingDCs.php', text: 'Open Pending DC List', newTab: true },
+			brand: { href: SD_ROOT + 'branditemanalysisfilter.php', text: 'Open Brand Item Analysis', newTab: true },
+			items: { href: SD_ROOT + 'v2/topItemsInvoices.php', text: 'Open Top Items Invoices', newTab: true }
+		};
+		var SD_OTHER_BRANDS = '__all_other_brands__';
+		function sdKpi(name) { var k = ((SD_RES && SD_RES.kpis) || []).filter(function (x) { return x[0] === name; })[0]; return k ? +k[1] || 0 : 0; }
+		function sdPct(v, of) { return of ? (v / of * 100).toFixed(1) + '%' : ''; }
+		function sdClearDonut(id, msg) {
+			var t = document.getElementById(id), i = t.getAttribute('data-highcharts-chart');
+			if (i != null && Highcharts.charts[+i]) { try { Highcharts.charts[+i].destroy(); } catch (e) {} }
+			t.removeAttribute('data-highcharts-chart');
+			var line = t.previousElementSibling;
+			if (line && line.classList.contains('uk-donut-total')) line.parentNode.removeChild(line);
+			t.innerHTML = '<div class="sd-empty" style="padding-top:100px;">' + esc(msg || 'No data for this period.') + '</div>';
+		}
+		function sdDonut(id, data, title, onSlice) {
+			if (!window.UIKit || !UIKit.donut3d) { pie(id, data, title); return; }
+			var t = document.getElementById(id);
+			t.classList.remove('sk');
+			if (charts[id]) { try { charts[id].destroy(); } catch (e) {} charts[id] = null; }
+			if (!hasData(data)) { sdClearDonut(id); return; }
+			UIKit.donut3d(t, {
+				title: title, format: rs, maxSlices: 10, onSlice: onSlice,
+				data: data.map(function (d) { return { name: d.name, y: +d.y || 0, key: d.key != null ? d.key : d.name }; })
+			});
+		}
+		/** The top six brands from the payload, plus the rest of the invoice value as one slice. */
+		function sdBrandData(D) {
+			var out = (D.brandPie || []).map(function (b) { return { name: b.name, y: +b.y || 0, key: b.name }; });
+			// Self Brand Sales Breakup splits the same invoice lines (all brands), so its total is all invoice value.
+			var all = (D.selfPie || []).reduce(function (s, d) { return s + (+d.y || 0); }, 0);
+			var named = out.reduce(function (s, d) { return s + (d.y > 0 ? d.y : 0); }, 0);
+			if (out.length && all - named >= 1) out.push({ name: 'All other brands', y: all - named, key: SD_OTHER_BRANDS });
+			return out;
+		}
+		function sdBucketRows(series, of) {
+			return ((SD_RES && SD_RES.chart.categories) || []).map(function (c, i) { var v = +(series && series[i]) || 0; return [c, v, sdPct(v, of)]; });
+		}
+		function sdVolumeSlice(slice) {
+			var V = SD_VIEW, D = SD_RES.chart, cols = ['Period (' + V.resolution + ')', 'Value (Rs)', 'Share of this slice'], rows, note, link;
+			if (slice.key === 'Invoiced') {
+				rows = sdBucketRows(D.invoice, slice.y); link = SD_REPORTS.invoices;
+				note = 'Invoice value by invoice date, ' + V.period + ', ' + V.scope + '. Same figure as Total Invoice Value.';
+			} else if (slice.key === 'Pending DC') {
+				rows = sdBucketRows(D.dc, slice.y); link = SD_REPORTS.pendingDC;
+				note = 'DCs dated ' + V.period + ' that are still pending (Pending DC List rule), by DC date, ' + V.scope + '.';
+			} else if (slice.key === 'Shop DC') {
+				var crv = sdKpi('CRV'), csv = sdKpi('CSV'), rest = slice.y - crv - csv;
+				cols = ['Payment type', 'Value (Rs)', 'Share of this slice'];
+				rows = [['CRV', crv, sdPct(crv, slice.y)], ['CSV', csv, sdPct(csv, slice.y)]];
+				if (rest > 1) rows.push(['Other payment types', rest, sdPct(rest, slice.y)]);
+				link = SD_REPORTS.shopDC;
+				note = 'Complete shop sales by payment type, shop-sale date, ' + V.period + ', ' + V.scope + '. CRV and CSV are the KPI figures above.';
+			} else {
+				cols = ['Cart', 'Value (Rs)', 'Share of this slice'];
+				rows = [['Stock issued, current value', slice.y, '100.0%']];
+				link = SD_REPORTS.cart;
+				note = 'Cart is the current value of stock issued to salespeople, not limited to the period. This dashboard keeps only the total; the Cart Report lists the items.';
+			}
+			UIKit.sliceDrawer(slice, { title: 'Business volume', columns: cols, numeric: [1, 2], rowsFor: function () { return rows; }, note: note, link: link });
+		}
+		function sdBrandSlice(slice) {
+			var V = SD_VIEW, other = slice.key === SD_OTHER_BRANDS;
+			UIKit.sliceDrawer(slice, {
+				title: 'Brand', columns: ['Brand', 'Invoice value (Rs)', 'Share of invoice value'], numeric: [1, 2],
+				rowsFor: function () { return [[slice.name, slice.y, (slice.share * 100).toFixed(1) + '%']]; },
+				note: (other
+					? 'Every brand outside the top six, together: the invoice value of all brands less the top six. This dashboard does not list them one by one.'
+					: 'This dashboard keeps brand totals only.') + ' Invoice date, ' + V.period + ', ' + V.scope + '. Brand Item Analysis lists the items sold for a brand.',
+				link: SD_REPORTS.brand
+			});
+		}
+		function sdSelfSlice(slice) {
+			var V = SD_VIEW, what = { 'Self Brand': 'items of stock type M (manufactured)', 'Other Brand': 'items of stock type B (bought in)', 'Unspecified': 'items of any other stock type' }[slice.key] || 'these items';
+			UIKit.sliceDrawer(slice, {
+				title: 'Item type', columns: ['Item type', 'Invoice value (Rs)', 'Share of invoice value'], numeric: [1, 2],
+				rowsFor: function () { return [[slice.name, slice.y, (slice.share * 100).toFixed(1) + '%']]; },
+				note: 'Invoice value of ' + what + ', invoice date, ' + V.period + ', ' + V.scope + '. This dashboard keeps the total only; Top Items Invoices lists invoice value item by item.',
+				link: SD_REPORTS.items
+			});
+		}
+
 		function render(res) {
 			// KPIs
 			res.kpis.forEach(function (k, i) {
 				var el = document.querySelector('.k-value[data-k="' + i + '"]');
 				if (el) el.textContent = rs(k[1]);
+				var kp = document.querySelector('.uk-kpi-period[data-kp="' + i + '"]');
+				if (kp) kp.textContent = SD_KPI_BASIS[i] || sdPeriodText();
 			});
 			var D = res.chart;
 
@@ -703,24 +810,67 @@ $calcCharts = [
 					{ name: 'Cumulative Target', data: D.cumTarget, color: '#333', dashStyle: 'Dot', lineWidth: 2, marker: { enabled: false } }
 				]
 			});
-			pie('cVolume', D.volumePie, 'Business Volume');
-			pie('cBrand', D.brandPie, 'Brand');
-			pie('cSelf', D.selfPie, 'Self vs Other');
+			SD_RES = res;
+			SD_VIEW = { period: sdPeriodText(), resolution: sdOpt('fResolution').toLowerCase(), scope: sdScopeText() };
+			sdDonut('cVolume', D.volumePie, 'Business Volume Breakup', sdVolumeSlice);
+			sdDonut('cBrand', sdBrandData(D), 'Brand Wise Sales Breakup', sdBrandSlice);
+			sdDonut('cSelf', D.selfPie, 'Self Brand Sales Breakup', sdSelfSlice);
 
 			// table
 			var t = res.topItems || [];
 			if (!t.length) { document.getElementById('sdTable').innerHTML = '<div class="sd-empty">No item sales in the selected period.</div>'; }
 			else {
-				var h = '<table class="sd-table"><thead><tr><th>Code</th><th>Description</th><th class="num">Qty</th><th class="num">Value</th></tr></thead><tbody>';
+				var h = '<table class="sd-table uk-skin-table"><thead><tr><th>Code</th><th>Description</th><th class="num">Qty</th><th class="num">Value</th></tr></thead><tbody>';
 				t.forEach(function (it) {
 					h += '<tr><td>' + esc(it.code) + '</td><td>' + esc(it.description) + '</td><td class="num">' + Number(it.qty).toLocaleString('en-US') + '</td><td class="num">' + rs(it.v) + '</td></tr>';
 				});
 				document.getElementById('sdTable').innerHTML = h + '</tbody></table>';
 			}
 			if (res.cachedAt) document.getElementById('sdUpdated').textContent = 'Updated ' + res.cachedAt;
+			sdRenderApplied(res);
 		}
 
 		function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+		/* ---- applied filters and export headers (shared kit) ---- */
+		var SD_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+		function sdOpt(id) { var s = document.getElementById(id); return s.selectedIndex >= 0 ? s.options[s.selectedIndex].text : ''; }
+		function sdPad(n) { return (n < 10 ? '0' : '') + n; }
+		/** Start and end date of a Range option, worked out as the server does. */
+		function sdRangeDates(r) {
+			var p = SD_TODAY.split('-'), y = +p[0], m = +p[1];
+			if (r === 'mtd') return [y + '-' + sdPad(m) + '-01', SD_TODAY];
+			if (r === 'qtd') return [y + '-' + sdPad(Math.floor((m - 1) / 3) * 3 + 1) + '-01', SD_TODAY];
+			if (r === 'last12') { var sm = m - 11, sy = y; if (sm < 1) { sm += 12; sy -= 1; } return [sy + '-' + sdPad(sm) + '-01', SD_TODAY]; }
+			if (r === 'lastyear') return [(y - 1) + '-01-01', (y - 1) + '-12-31'];
+			return [y + '-01-01', SD_TODAY];
+		}
+		function sdDate(d, withYear) { var p = d.split('-'); return +p[2] + ' ' + SD_MONTHS[+p[1] - 1] + (withYear ? ' ' + p[0] : ''); }
+		function sdPeriodText() {
+			var d = sdRangeDates(document.getElementById('fRange').value), same = d[0].substr(0, 4) === d[1].substr(0, 4);
+			return sdDate(d[0], !same) + ' – ' + sdDate(d[1], true);
+		}
+		function sdScopeText() { return document.getElementById('fType').disabled && SD_SELF ? SD_SELF + ' (own sales)' : sdOpt('fType'); }
+		function sdAppliedFilters() {
+			return [['Period', sdOpt('fRange') + ' · ' + sdPeriodText()], ['Sales', sdScopeText()], ['Resolution', sdOpt('fResolution')]];
+		}
+		function sdRenderApplied(res) {
+			if (!window.UIKit) return;
+			var t = document.getElementById('fType'), r = document.getElementById('fResolution'), g = document.getElementById('fRange');
+			// Each × sets that list back to its default and reloads, exactly as changing the list does.
+			UIKit.chips(document.getElementById('sdApplied'), [
+				{ label: 'Period', value: sdOpt('fRange') + ' · ' + sdPeriodText(), clear: g.value === 'ytd' ? null : function () { g.value = 'ytd'; load(false); } },
+				{ label: 'Sales', value: sdScopeText(), clear: t.disabled || t.value === 'all' ? null : function () { t.value = 'all'; load(false); } },
+				{ label: 'Resolution', value: sdOpt('fResolution'), clear: r.value === 'monthly' ? null : function () { r.value = 'monthly'; load(false); } }
+			], {
+				meta: res && res.cachedAt ? 'Figures as of ' + String(res.cachedAt).substr(0, 16) : 'Loading…',
+				reset: function () { if (!t.disabled) t.value = 'all'; r.value = 'monthly'; g.value = 'ytd'; load(false); }
+			});
+		}
+		if (window.UIKit) {
+			UIKit.context(function () { return { title: 'Sales Main Dashboard', filters: sdAppliedFilters() }; });
+			UIKit.tables('#sdApp #sdTable table.sd-table');
+		}
 
 		function qs(nocache) {
 			var p = 'data=1&type=' + encodeURIComponent(document.getElementById('fType').value)
@@ -735,6 +885,7 @@ $calcCharts = [
 		}
 		function load(nocache) {
 			markLoading();
+			sdRenderApplied(null);
 			fetch('salesMainDashboard.php?' + qs(nocache), { credentials: 'same-origin' })
 				.then(function (r) { return r.json(); })
 				.then(render)

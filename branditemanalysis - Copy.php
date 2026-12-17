@@ -322,7 +322,7 @@ GROUP BY stockid
 
 	<script type="text/javascript" language="javascript" src="includes/jquery.js">
 	</script>
-	<script type="text/javascript" language="javascript" src="media/js/jquery.dataTables.js">
+	<script type="text/javascript" language="javascript" src="media/js/jquery.dataTables.js?v=20261217">
 	</script>
 	
 	<script type="text/javascript" language="javascript" src="resources/syntax/shCore.js">

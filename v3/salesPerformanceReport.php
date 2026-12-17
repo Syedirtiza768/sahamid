@@ -83,8 +83,19 @@ include_once('includes/sidebar.php');
 ?>
 <link rel="stylesheet" href="assets/salesPerformanceReport.css">
 <link rel="stylesheet" href="assets/bower_components/select2/dist/css/select2.min.css">
+<?php include __DIR__ . '/../v2/includes/uiKit.php'; ?>
+<style>
+	/* Keep card headings clear of the shared chart tools in the card's top-right corner. */
+	#sales-performance-app .uk-has-tools > .sp-card-heading { padding-right: 64px; }
+	#sales-performance-app .sp-kpi .uk-kpi-period { margin-top: 3px; }
+	/* 3D team share donuts on Team Comparison. */
+	#sales-performance-app .sp-donut-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+	#sales-performance-app .sp-donut-grid > .sp-card { margin-bottom: 0; min-width: 0; }
+	#sales-performance-app .sp-donut { height: 300px; }
+	@media (max-width: 1199px) { #sales-performance-app .sp-donut-grid { grid-template-columns: 1fr; } }
+</style>
 
-<div class="content-wrapper sp-page" id="sales-performance-app"
+<div class="content-wrapper sp-page uk-page" id="sales-performance-app"
 	 data-api-url="api/salesPerformanceReport.php"
 	 data-currency="PKR"
 	 data-form-id="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>"
@@ -153,6 +164,7 @@ include_once('includes/sidebar.php');
 				</div>
 			</form>
 		</div>
+		<div class="uk-applied" id="sp-applied"></div>
 
 		<div id="sp-message" class="sp-message" role="status" aria-live="polite"></div>
 		<?php if ($canCreateRun) { ?><div class="sp-run-loader"><label for="sp-run-key">Frozen report key</label><input type="text" id="sp-run-key" class="form-control" maxlength="36" placeholder="Paste a previously saved report key"><button type="button" id="sp-load-run" class="btn btn-default">Load saved report</button></div><?php } ?>
@@ -171,38 +183,52 @@ include_once('includes/sidebar.php');
 				<div class="tab-pane active" id="sp-month-view">
 					<div class="sp-kpi-grid" id="sp-kpis"></div>
 					<div class="sp-card">
-						<div class="sp-card-heading"><div><h3>Daily activity</h3><p>Quotation counts open scoped supporting ERP documents. Unanswered and outcome counts use captured event history; older event coverage is incomplete.</p></div></div>
-						<div class="table-responsive"><table class="table table-striped sp-table" id="sp-daily-table"></table></div>
+						<div class="sp-card-heading"><div><h3 class="uk-skin-title">Daily activity</h3><p>Quotation counts open scoped supporting ERP documents. Unanswered and outcome counts use captured event history; older event coverage is incomplete.</p></div></div>
+						<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-daily-table"></table></div>
 					</div>
 					<div class="sp-card">
-						<div class="sp-card-heading"><div><h3>Period comparison</h3><p>Values are in PKR. A dash means the comparison value is zero or unavailable.</p></div></div>
-						<div class="table-responsive"><table class="table table-striped sp-table" id="sp-period-table"></table></div>
+						<div class="sp-card-heading"><div><h3 class="uk-skin-title">Period comparison</h3><p>Values are in PKR. A dash means the comparison value is zero or unavailable.</p></div></div>
+						<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-period-table"></table></div>
 					</div>
 					<div class="sp-card">
-						<div class="sp-card-heading"><div><h3>Daily activity trend</h3><p>Quotation, order-confirmation proxy and delivery-challan values are normalized PKR. Customer PO receipts use net PKR.</p></div></div>
+						<div class="sp-card-heading"><div><h3 class="uk-skin-title">Daily activity trend</h3><p>Quotation, order-confirmation proxy and delivery-challan values are normalized PKR. Customer PO receipts use net PKR.</p></div></div>
 						<div id="sp-month-chart" class="sp-chart"></div>
 					</div>
 				</div>
 
 				<div class="tab-pane" id="sp-week-view">
 					<div class="sp-card">
-						<div class="sp-card-heading"><div><h3>Weekly activity</h3><p>Weeks are grouped Monday through Sunday. Incomplete weeks remain visible; week-over-week value changes compare fully covered weeks. PO value is net, while other document values use normalized PKR.</p></div></div>
+						<div class="sp-card-heading"><div><h3 class="uk-skin-title">Weekly activity</h3><p>Weeks are grouped Monday through Sunday. Incomplete weeks remain visible; week-over-week value changes compare fully covered weeks. PO value is net, while other document values use normalized PKR.</p></div></div>
 						<div id="sp-week-chart" class="sp-chart"></div>
-						<div class="table-responsive"><table class="table table-striped sp-table" id="sp-week-table"></table></div>
+						<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-week-table"></table></div>
 					</div>
 				</div>
 
 				<div class="tab-pane" id="sp-team-view">
 					<div class="sp-card">
-						<div class="sp-card-heading"><div><h3>Team totals</h3><p>Captured events keep their recorded team. Legacy ERP documents use current membership as a provisional fallback; ambiguous owners remain unassigned.</p></div></div>
+						<div class="sp-card-heading"><div><h3 class="uk-skin-title">Team totals</h3><p>Captured events keep their recorded team. Legacy ERP documents use current membership as a provisional fallback; ambiguous owners remain unassigned.</p></div></div>
 						<div id="sp-team-chart" class="sp-chart"></div>
-						<div class="table-responsive"><table class="table table-striped sp-table" id="sp-team-table"></table></div>
+						<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-team-table"></table></div>
 						<h4 class="sp-subtable-title">Weekly team detail</h4>
-						<div class="table-responsive"><table class="table table-striped sp-table" id="sp-team-week-table"></table></div>
+						<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-team-week-table"></table></div>
+					</div>
+					<div class="sp-donut-grid">
+						<div class="sp-card uk-skin-card">
+							<div class="sp-card-heading"><div><h3 class="uk-skin-title">Quote share by team</h3><p id="sp-d-quotations-sub">Share of normalized quotation value.</p></div></div>
+							<div id="sp-d-quotations" class="sp-donut"></div>
+						</div>
+						<div class="sp-card uk-skin-card">
+							<div class="sp-card-heading"><div><h3 class="uk-skin-title">PO share by team</h3><p id="sp-d-purchase_orders-sub">Share of customer PO net value.</p></div></div>
+							<div id="sp-d-purchase_orders" class="sp-donut"></div>
+						</div>
+						<div class="sp-card uk-skin-card">
+							<div class="sp-card-heading"><div><h3 class="uk-skin-title">DC share by team</h3><p id="sp-d-delivery_challans-sub">Share of normalized delivery challan value.</p></div></div>
+							<div id="sp-d-delivery_challans" class="sp-donut"></div>
+						</div>
 					</div>
 					<div class="sp-card">
 				<div class="sp-card-heading sp-matrix-heading">
-					<div><h3>Weekday comparison</h3><p>Future dates, days after the selected cutoff, and dates outside the selected period are labeled. Customer PO receipts and order confirmations (proxy) are separate.</p></div>
+					<div><h3 class="uk-skin-title">Weekday comparison</h3><p>Future dates, days after the selected cutoff, and dates outside the selected period are labeled. Customer PO receipts and order confirmations (proxy) are separate.</p></div>
 							<div class="sp-matrix-controls">
 								<label>Team<select id="sp-matrix-team" class="form-control"></select></label>
 								<label>Measure<select id="sp-matrix-metric" class="form-control">
@@ -217,18 +243,18 @@ include_once('includes/sidebar.php');
 
 			<div class="tab-pane" id="sp-baseline-view">
 				<div class="sp-card">
-					<div class="sp-card-heading"><div><h3>Cumulative reported values</h3><p>Cumulative totals follow the selected date range. Each week shows its coverage; incomplete source values remain identified and do not become zero.</p></div></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Cumulative reported values</h3><p>Cumulative totals follow the selected date range. Each week shows its coverage; incomplete source values remain identified and do not become zero.</p></div></div>
 					<div id="sp-cumulative-chart" class="sp-chart"></div>
-					<div class="table-responsive"><table class="table table-striped sp-table" id="sp-cumulative-table"></table></div>
+					<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-cumulative-table"></table></div>
 				</div>
 				<div class="sp-card">
-					<div class="sp-card-heading"><div><h3>Weekly statistical baseline</h3><p>Mean, median and population standard deviation use only full Monday–Saturday weeks with complete submitted coverage. Partial or unreported days are excluded, not treated as zero. Admins can load source-PDF figures as unverified reference observations below for reconciliation.</p></div></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Weekly statistical baseline</h3><p>Mean, median and population standard deviation use only full Monday–Saturday weeks with complete submitted coverage. Partial or unreported days are excluded, not treated as zero. Admins can load source-PDF figures as unverified reference observations below for reconciliation.</p></div></div>
 					<div id="sp-benchmark-summary" class="sp-benchmark-summary" aria-live="polite"></div>
-					<div class="table-responsive"><table class="table table-striped sp-table" id="sp-weekly-benchmark-table"></table></div>
+					<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-weekly-benchmark-table"></table></div>
 				</div>
 				<div class="sp-card">
 					<div class="sp-card-heading sp-matrix-heading">
-						<div><h3>Weekday baseline</h3><p>Compare each weekday across the fully covered weeks in this report scope.</p></div>
+						<div><h3 class="uk-skin-title">Weekday baseline</h3><p>Compare each weekday across the fully covered weeks in this report scope.</p></div>
 						<div class="sp-matrix-controls"><label>Measure<select id="sp-baseline-metric" class="form-control">
 							<option value="quotations.normalized_value">Quotation value (normalized)</option>
 							<option value="quotations.count">Quotation count</option>
@@ -242,27 +268,27 @@ include_once('includes/sidebar.php');
 							<option value="followups.count">Follow-ups</option>
 						</select></label></div>
 					</div>
-					<div class="table-responsive"><table class="table table-striped sp-table sp-wide-table" id="sp-weekday-benchmark-table"></table></div>
+					<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table sp-wide-table" id="sp-weekday-benchmark-table"></table></div>
 				</div>
 			</div>
 			</div>
 
 			<div class="sp-card" id="sp-followup-card">
-					<div class="sp-card-heading"><div><h3>Follow-up activity</h3><p>Captured follow-ups can be corrected or voided with a reason. The prior version stays in the audit history; frozen reports do not change.</p></div></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Follow-up activity</h3><p>Captured follow-ups can be corrected or voided with a reason. The prior version stays in the audit history; frozen reports do not change.</p></div></div>
 						<?php if ($canCaptureEvents) { ?><p class="text-muted">Follow-ups are recorded on <a href="salesActivity.php">My Sales Activity</a>. Corrections and voids are made there, on your own entries.</p><?php } ?>
-				<div class="table-responsive"><table class="table table-striped sp-table" id="sp-followup-table"></table></div>
+				<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-followup-table"></table></div>
 			</div>
 
 			<?php if ($canCaptureEvents) { ?>
 			<div class="sp-card" id="sp-activity-entry-card">
-				<div class="sp-card-heading"><div><h3>Record sales activity</h3><p>Salespeople record their own follow-ups, enquiry events, customer POs and quotations sent on the My Sales Activity page. This report shows the consolidated result.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Record sales activity</h3><p>Salespeople record their own follow-ups, enquiry events, customer POs and quotations sent on the My Sales Activity page. This report shows the consolidated result.</p></div></div>
 				<p><a class="btn btn-primary" href="salesActivity.php"><i class="fa fa-pencil-square-o"></i> Open My Sales Activity</a></p>
 			</div>
 			<?php } ?>
 
 			<?php if ($canAdminSetup) { ?>
 			<div class="sp-card" id="sp-coverage-card">
-				<div class="sp-card-heading"><div><h3>Reporting coverage</h3><p>Review the calculated figures for the selected date before submitting coverage. The saved review snapshot is bound to the loaded full-company report and the active calendar version.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Reporting coverage</h3><p>Review the calculated figures for the selected date before submitting coverage. The saved review snapshot is bound to the loaded full-company report and the active calendar version.</p></div></div>
 				<form id="sp-coverage-form" class="sp-followup-form">
 					<input type="hidden" name="FormID" value="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>">
 					<input type="hidden" name="action" value="submit_coverage">
@@ -279,10 +305,10 @@ include_once('includes/sidebar.php');
 					<div id="sp-coverage-review-preview" class="sp-coverage-review-preview" aria-live="polite"></div>
 					<div class="sp-form-actions"><button id="sp-coverage-submit" type="submit" class="btn btn-primary" disabled>Review report first</button><span id="sp-coverage-message" aria-live="polite"></span></div>
 				</form>
-				<div class="table-responsive"><table class="table table-striped sp-table" id="sp-coverage-table"></table></div>
+				<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-coverage-table"></table></div>
 			</div>
 			<div class="sp-card" id="sp-named-scope-card">
-				<div class="sp-card-heading"><div><h3>Named team population</h3><p>Create a versioned team mapping proposal. A separately permissioned administrator must review it; only its latest approved version appears in company report filters. This setup does not grant report access or approve metric definitions.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Named team population</h3><p>Create a versioned team mapping proposal. A separately permissioned administrator must review it; only its latest approved version appears in company report filters. This setup does not grant report access or approve metric definitions.</p></div></div>
 				<form id="sp-named-scope-form" class="sp-followup-form">
 					<input type="hidden" name="FormID" value="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>">
 					<input type="hidden" name="action" value="save_named_scope">
@@ -294,10 +320,10 @@ include_once('includes/sidebar.php');
 					<label>Change evidence / decision reference<input class="form-control" type="text" name="scope_change_note" maxlength="1000" required placeholder="Decision reference or source evidence for this mapping"></label>
 					<div class="sp-form-actions"><button type="submit" class="btn btn-primary">Save proposal for review</button><span id="sp-named-scope-message" aria-live="polite"></span></div>
 				</form>
-				<div class="table-responsive"><table class="table table-striped sp-table" id="sp-named-scope-table"></table></div>
+				<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-named-scope-table"></table></div>
 			</div>
 			<div class="sp-card" id="sp-team-membership-card">
-				<div class="sp-card-heading"><div><h3>Effective team membership</h3><p>Record a prospective open-ended start for a salesperson already listed in exactly one matching ERP team. Unassigned memberships, cross-team moves, end dates and historical backfills are unavailable while team-view access is not date-scoped.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Effective team membership</h3><p>Record a prospective open-ended start for a salesperson already listed in exactly one matching ERP team. Unassigned memberships, cross-team moves, end dates and historical backfills are unavailable while team-view access is not date-scoped.</p></div></div>
 				<form id="sp-team-membership-form" class="sp-followup-form">
 					<input type="hidden" name="FormID" value="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>">
 					<input type="hidden" name="action" value="save_team_membership">
@@ -309,10 +335,10 @@ include_once('includes/sidebar.php');
 					</div>
 					<div class="sp-form-actions"><button type="submit" class="btn btn-primary">Save membership</button><span id="sp-team-membership-message" aria-live="polite"></span></div>
 				</form>
-				<div class="table-responsive"><table class="table table-striped sp-table" id="sp-team-membership-table"></table></div>
+				<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-team-membership-table"></table></div>
 			</div>
 			<div class="sp-card" id="sp-calendar-card">
-				<div class="sp-card-heading"><div><h3>Reporting calendar overrides <small id="sp-calendar-version"></small></h3><p>Dates default to Monday–Saturday workdays. Overrides change reporting-day denominators and create a new calendar version; frozen reports keep their original version. Sunday workdays are not supported in the current six-day weekday view.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Reporting calendar overrides <small id="sp-calendar-version"></small></h3><p>Dates default to Monday–Saturday workdays. Overrides change reporting-day denominators and create a new calendar version; frozen reports keep their original version. Sunday workdays are not supported in the current six-day weekday view.</p></div></div>
 				<form id="sp-calendar-form" class="sp-followup-form">
 					<input type="hidden" name="FormID" value="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>">
 					<input type="hidden" name="action" value="save_calendar_override">
@@ -323,10 +349,10 @@ include_once('includes/sidebar.php');
 					</div>
 					<div class="sp-form-actions"><button type="submit" class="btn btn-primary">Save calendar date</button><span id="sp-calendar-message" aria-live="polite"></span></div>
 				</form>
-				<div class="table-responsive"><table class="table table-striped sp-table" id="sp-calendar-table"></table></div>
+				<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-calendar-table"></table></div>
 			</div>
 			<div class="sp-card" id="sp-reference-card">
-				<div class="sp-card-heading"><div><h3>Reference observations and reconciliation</h3><p>Preview and review source figures before importing them as unverified evidence. Compare an exact-period company, single-team or single-salesperson observation against a frozen report with the same scope and end-of-day cutoff.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Reference observations and reconciliation</h3><p>Preview and review source figures before importing them as unverified evidence. Compare an exact-period company, single-team or single-salesperson observation against a frozen report with the same scope and end-of-day cutoff.</p></div></div>
 				<form id="sp-reference-import-form" class="sp-followup-form">
 					<input type="hidden" name="FormID" value="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>">
 					<input type="hidden" name="action" value="preview_reference_observations">
@@ -341,7 +367,7 @@ include_once('includes/sidebar.php');
 					<div class="sp-form-actions"><button id="sp-reference-preview-button" type="submit" class="btn btn-default">Preview CSV</button><button id="sp-reference-import" type="button" class="btn btn-primary" disabled>Import reviewed rows</button><span id="sp-reference-import-message" aria-live="polite"></span></div>
 				</form>
 				<div id="sp-reference-preview" class="sp-reference-preview" aria-live="polite"></div>
-				<div class="table-responsive"><table class="table table-striped sp-table" id="sp-reference-table"></table></div>
+				<div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-reference-table"></table></div>
 				<form id="sp-reconciliation-form" class="sp-followup-form" style="display:none">
 					<input type="hidden" name="FormID" value="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>">
 					<input type="hidden" name="action" value="create_reconciliation">
@@ -360,7 +386,7 @@ include_once('includes/sidebar.php');
 
 			<?php if ($canManageAdjustments || $canApproveAdjustments) { ?>
 			<div class="sp-card" id="sp-adjustment-card">
-				<div class="sp-card-heading"><div><h3>Normalized value adjustments</h3><p>Exclusions keep document counts intact. Requests affect normalized values only after a second authorized user approves them.</p></div></div>
+				<div class="sp-card-heading"><div><h3 class="uk-skin-title">Normalized value adjustments</h3><p>Exclusions keep document counts intact. Requests affect normalized values only after a second authorized user approves them.</p></div></div>
 				<?php if ($canManageAdjustments) { ?>
 				<form id="sp-adjustment-form" class="sp-followup-form">
 					<input type="hidden" name="FormID" value="<?php echo htmlspecialchars($_SESSION['FormID'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -390,7 +416,7 @@ include_once('includes/sidebar.php');
 	<div class="modal-dialog modal-lg" role="document"><div class="modal-content">
 		<div class="modal-header"><button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button><h4 class="modal-title" id="sp-documents-title">Quotation supporting documents</h4></div>
 	<div class="modal-body">
-		<div id="sp-documents-message" class="text-muted" role="status"></div><div class="table-responsive"><table class="table table-striped sp-table" id="sp-documents-table"></table></div><button type="button" class="btn btn-default" id="sp-documents-more" style="display:none">Load more</button>
+		<div id="sp-documents-message" class="text-muted" role="status"></div><div class="table-responsive"><table class="table table-striped sp-table uk-skin-table" id="sp-documents-table"></table></div><button type="button" class="btn btn-default" id="sp-documents-more" style="display:none">Load more</button>
 	</div>
 	</div></div>
 </div>

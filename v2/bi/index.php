@@ -24,9 +24,10 @@ $today = date('Y-m-d');
 $yearStart = date('Y-01-01');
 ?>
 
-<link rel="stylesheet" href="<?php echo $NewRootPath; ?>v2/bi/expense-report.css?v=20260902-1">
+<link rel="stylesheet" href="<?php echo $NewRootPath; ?>v2/bi/expense-report.css?v=<?php echo (int) @filemtime(__DIR__ . '/expense-report.css'); ?>">
+<?php include __DIR__ . '/../includes/uiKit.php'; ?>
 
-<div class="content-wrapper">
+<div class="content-wrapper uk-page">
     <section class="content">
         <?php include(__DIR__ . '/expense-report-view.php'); ?>
     </section>
@@ -39,7 +40,7 @@ $yearStart = date('Y-01-01');
     };
 </script>
 <script src="<?php echo $NewRootPath; ?>v2/assets/bower_components/chart.js/Chart.js"></script>
-<script src="<?php echo $NewRootPath; ?>v2/bi/expense-report.js?v=20260902-1"></script>
+<script src="<?php echo $NewRootPath; ?>v2/bi/expense-report.js?v=<?php echo (int) @filemtime(__DIR__ . '/expense-report.js'); ?>"></script>
 
 <?php
 include_once(dirname(__DIR__) . '/includes/footer.php');

@@ -36,3 +36,17 @@
 @media(prefers-reduced-motion:reduce){.dir-skel,.directors-page.is-loading .dir-bar:after{animation:none}}
 @page{size:A4 landscape;margin:10mm}
 @media print{.directors-page .dir-hero.dir-bar{position:static;box-shadow:none;padding:0 0 8px}.dir-period-chip{border:0;background:none;padding:0;max-width:none}.dir-period-chip .fa{display:none}.dir-popover,.dir-skel,.dir-tip{display:none!important}.dir-headline-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.dir-metric,.dir-risk,.dir-panel{break-inside:avoid}.dir-actions{display:none!important}}
+/* Shared dashboard kit (v2/assets/ui-kit): keep this page's own states on top of the shared card skin */
+.directors-page>.uk-page{min-height:100vh}
+.uk-page .dir-metric.uk-skin-card:hover{border-color:#9dbde4;border-top-color:var(--uk-accent)}
+.uk-page .dir-metric.uk-skin-card[disabled]{background:#fafbfc}
+.uk-page .dir-metric.uk-skin-card[disabled]:hover{border-color:var(--uk-line);border-top-color:var(--uk-accent)}
+.dir-panel.uk-has-tools>.dir-panel-heading{padding-right:84px}
+.uk-expanded .dir-chart svg{max-height:72vh}
+/* 3D share donuts (shared kit): fixed height so the donut does not resize the cards around it */
+.dir-share-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:4px}
+.dir-share-card .dir-donut-body{padding:0 15px 12px}
+.dir-share-card .dir-donut{height:300px}
+.dir-share-card .uk-donut-total{padding:0 4px}
+#dirSharePanel .dir-donut{height:320px}
+.dir-tip.dir-tip-table{background:rgba(255,255,255,.97);color:#1b2a3a;padding:0;border:1px solid #c9d6e3;line-height:1.4}

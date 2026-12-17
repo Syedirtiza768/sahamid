@@ -56,6 +56,7 @@ include_once('../v3/includes/header.php');
 include_once('../v3/includes/sidebar.php');
 ?>
 <link rel="stylesheet" href="<?php echo $NewRootPath; ?>v3/assets/salesPerformanceReport.css">
+<?php include __DIR__ . '/includes/uiKit.php'; ?>
 <style>
 	#po-app { --po-navy: #1d3557; --po-navy-2: #274872; --po-ink: #1f2d3a; --po-ink-2: #52606d; --po-muted: #7b8794; --po-line: #e5e9ee; --po-surface: #fff; --po-bg: #f4f6f9; --po-blue: #2a78d6; --po-warn: #c0392b; }
 	#po-app .content { padding-top: 0; }
@@ -150,6 +151,18 @@ include_once('../v3/includes/sidebar.php');
 	.po-how li { margin-bottom: 4px; }
 	.po-loading { text-align: center; padding: 60px 0; color: var(--po-muted); font-size: 14px; }
 
+	/* Shared dashboard kit: light card heads with the kit's blue titles, room for the chart tools. */
+	#po-app.uk-page .po-card-head { background: #fff; color: var(--uk-ink); border-bottom: 1px solid var(--uk-line); }
+	#po-app.uk-page .po-card-head span { color: var(--uk-muted); }
+	#po-app .po-card.uk-has-tools > .po-card-head { padding-right: 76px; }
+	#po-app .po-card.uk-expanded { overflow: auto; }
+	#po-app .uk-expanded .po-ranking-list.is-expanded { max-height: none; }
+	#po-chips.uk-applied { margin: 10px 0 0; }
+	/* 3D share donuts: the total line sits above the donut, so the donut itself is a little shorter than a bar chart. */
+	#po-app .po-chart.po-donut { height: 272px; min-height: 0; }
+	#po-app .po-shares .po-chart.po-donut { height: 310px; }
+	#po-app .po-card-head span[id$="-sub"] { text-align: right; }
+
 	@media (max-width: 1280px) { .po-grid-3 { grid-template-columns: 1fr 1fr; } .po-grid-3 > :last-child { grid-column: 1 / -1; } .po-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 	@media (max-width: 991px) { .po-grid-3, .po-grid-2, .po-grid-2b { grid-template-columns: 1fr; } .po-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .po-hero { margin: 0 -15px 14px; } }
 	@media (max-width: 520px) { .po-filters { grid-template-columns: 1fr; } .po-kpi-value { font-size: 20px; } }
@@ -161,9 +174,9 @@ include_once('../v3/includes/sidebar.php');
 	}
 </style>
 
-<div class="content-wrapper sp-page" id="po-app">
+<div class="content-wrapper sp-page uk-page" id="po-app">
 	<section class="content">
-		<div class="po-hero">
+		<div class="po-hero uk-hero">
 			<div class="po-hero-title">
 				<i class="fa fa-shopping-cart" aria-hidden="true"></i>
 				<div>
@@ -199,7 +212,7 @@ include_once('../v3/includes/sidebar.php');
 				<div><label for="f-age">Age since PO</label><select id="f-age" class="form-control" data-key="age"></select></div>
 				<div><label for="f-q">Search</label><input type="search" id="f-q" class="form-control" placeholder="Case, item, part no., description…"></div>
 			</div>
-			<div class="po-chips" id="po-chips"></div>
+			<div class="po-chips uk-applied" id="po-chips"></div>
 		</div>
 
 		<div id="po-errors"></div>
@@ -210,69 +223,75 @@ include_once('../v3/includes/sidebar.php');
 			<div class="po-kpis" id="po-kpis"></div>
 
 			<div class="po-grid po-grid-3">
-				<div class="po-card"><div class="po-card-head"><h3>Pending sales value by team</h3><span>PKR · click a bar to filter</span></div><div class="po-card-body"><div id="c-team" class="po-chart"></div></div></div>
-				<div class="po-card">
-					<div class="po-card-head"><h3 id="c-brand-title">Pending sales value by brand</h3><span>PKR</span></div>
+				<div class="po-card uk-skin-card"><div class="po-card-head"><h3 class="uk-skin-title">Pending sales value by team</h3><span>PKR · click a bar to filter</span></div><div class="po-card-body"><div id="c-team" class="po-chart"></div></div></div>
+				<div class="po-card uk-skin-card">
+					<div class="po-card-head"><h3 class="uk-skin-title" id="c-brand-title">Pending sales value by brand</h3><span>PKR</span></div>
 					<div class="po-card-body">
 						<div class="po-ranking-controls"><span id="c-brand-count" aria-live="polite"></span><button type="button" class="po-link-btn" id="c-brand-toggle" aria-controls="c-brand-list" aria-expanded="false" data-label="brands by pending sales value" hidden>Show all</button></div>
 						<div class="po-ranking-list" id="c-brand-list" role="region" aria-labelledby="c-brand-title"><div id="c-brand" class="po-chart"></div></div>
 					</div>
 				</div>
-				<div class="po-card"><div class="po-card-head"><h3>Team contribution</h3><span>Share of pending value</span></div><div class="po-card-body"><div id="c-share" class="po-chart"></div></div></div>
+				<div class="po-card uk-skin-card"><div class="po-card-head"><h3 class="uk-skin-title">Team contribution</h3><span id="c-share-sub">Share of pending value</span></div><div class="po-card-body"><div id="c-share" class="po-chart po-donut"></div></div></div>
 			</div>
 
 			<div class="po-grid po-grid-2">
-				<div class="po-card">
-					<div class="po-card-head"><h3 id="c-qty-title">Pending quantity by brand</h3><span>Units</span></div>
+				<div class="po-card uk-skin-card">
+					<div class="po-card-head"><h3 class="uk-skin-title" id="c-qty-title">Pending quantity by brand</h3><span>Units</span></div>
 					<div class="po-card-body">
 						<div class="po-ranking-controls"><span id="c-qty-count" aria-live="polite"></span><button type="button" class="po-link-btn" id="c-qty-toggle" aria-controls="c-qty-list" aria-expanded="false" data-label="brands by pending quantity" hidden>Show all</button></div>
 						<div class="po-ranking-list" id="c-qty-list" role="region" aria-labelledby="c-qty-title"><div id="c-qty" class="po-chart"></div></div>
 					</div>
 				</div>
-				<div class="po-card"><div class="po-card-head"><h3>Team vs brand · pending sales value</h3><span>PKR · click a cell to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table po-matrix" id="t-matrix"></table></div></div></div>
+				<div class="po-card uk-skin-card"><div class="po-card-head"><h3 class="uk-skin-title">Team vs brand · pending sales value</h3><span>PKR · click a cell to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table po-matrix uk-skin-table" id="t-matrix"></table></div></div></div>
 			</div>
 
 			<div class="po-grid po-grid-2b">
-				<div class="po-card">
-					<div class="po-card-head"><h3>How long orders have waited</h3><span>Days since customer PO · PKR</span></div>
+				<div class="po-card uk-skin-card">
+					<div class="po-card-head"><h3 class="uk-skin-title">How long orders have waited</h3><span>Days since customer PO · PKR</span></div>
 					<div class="po-card-body">
 						<div id="c-age" class="po-chart"></div>
 						<details id="po-age-values" class="po-age-values" hidden>
 							<summary>View ageing values and order lines</summary>
-							<div class="table-responsive"><table class="po-table" id="t-age-values"></table></div>
+							<div class="table-responsive"><table class="po-table uk-skin-table" id="t-age-values"></table></div>
 						</details>
 					</div>
 				</div>
-				<div class="po-card">
-					<div class="po-card-head"><h3 id="t-customers-title">Customers waiting</h3><span>By pending value · click to filter</span></div>
+				<div class="po-card uk-skin-card">
+					<div class="po-card-head"><h3 class="uk-skin-title" id="t-customers-title">Customers waiting</h3><span>By pending value · click to filter</span></div>
 					<div class="po-card-body">
 						<div class="po-ranking-controls"><span id="t-customers-count" aria-live="polite"></span><button type="button" class="po-link-btn" id="t-customers-toggle" aria-controls="t-customers-list" aria-expanded="false" data-label="customers by pending value" hidden>Show all</button></div>
-						<div class="table-responsive po-ranking-list" id="t-customers-list" role="region" aria-labelledby="t-customers-title"><table class="po-table" id="t-customers"></table></div>
+						<div class="table-responsive po-ranking-list" id="t-customers-list" role="region" aria-labelledby="t-customers-title"><table class="po-table uk-skin-table" id="t-customers"></table></div>
 					</div>
 				</div>
 			</div>
 
-			<div class="po-card" style="margin-bottom:16px"><div class="po-card-head"><h3>By salesperson</h3><span>Click a row to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table" id="t-people"></table></div></div></div>
+			<div class="po-grid po-grid-3 po-shares">
+				<div class="po-card uk-skin-card"><div class="po-card-head"><h3 class="uk-skin-title">Brand share</h3><span id="c-brand-share-sub">Share of pending value</span></div><div class="po-card-body"><div id="c-brand-share" class="po-chart po-donut"></div></div></div>
+				<div class="po-card uk-skin-card"><div class="po-card-head"><h3 class="uk-skin-title">Share by waiting time</h3><span id="c-age-share-sub">Share of pending value</span></div><div class="po-card-body"><div id="c-age-share" class="po-chart po-donut"></div></div></div>
+				<div class="po-card uk-skin-card"><div class="po-card-head"><h3 class="uk-skin-title">Customer concentration</h3><span id="c-cust-share-sub">Share of pending value</span></div><div class="po-card-body"><div id="c-cust-share" class="po-chart po-donut"></div></div></div>
+			</div>
 
-			<div class="po-card" style="margin-bottom:16px">
-				<div class="po-card-head"><h3>By sales case</h3><span id="po-cases-count"></span></div>
+			<div class="po-card uk-skin-card" style="margin-bottom:16px"><div class="po-card-head"><h3 class="uk-skin-title">By salesperson</h3><span>Click a row to filter</span></div><div class="po-card-body"><div class="table-responsive"><table class="po-table uk-skin-table" id="t-people"></table></div></div></div>
+
+			<div class="po-card uk-skin-card" style="margin-bottom:16px">
+				<div class="po-card-head"><h3 class="uk-skin-title">By sales case</h3><span id="po-cases-count"></span></div>
 				<div class="po-card-body">
 					<div class="po-case-tools">
 						<span>Open a case to see its pending items and current quantity on hand across all stock locations.</span>
 						<span><label for="cs-sort" style="font-weight:600">Sort</label><select id="cs-sort" class="form-control"><option value="value">Largest pending value</option><option value="age">Waiting longest</option><option value="case">Sales case number</option></select>
 						<button type="button" class="po-link-btn" id="cs-expand" style="margin-left:12px">Open all shown</button></span>
 					</div>
-					<div class="table-responsive"><table class="po-table po-cases" id="t-cases"></table></div>
+					<div class="table-responsive"><table class="po-table po-cases uk-skin-table" id="t-cases"></table></div>
 					<div class="po-more" id="cs-more"></div>
 				</div>
 			</div>
 
-			<div class="po-card" id="po-lines-section" style="margin-bottom:16px">
-				<div class="po-card-head"><h3 id="po-lines-title" tabindex="-1">Pending order lines</h3><span id="po-lines-count"></span></div>
+			<div class="po-card uk-skin-card" id="po-lines-section" style="margin-bottom:16px">
+				<div class="po-card-head"><h3 class="uk-skin-title" id="po-lines-title" tabindex="-1">Pending order lines</h3><span id="po-lines-count"></span></div>
 				<div class="po-card-body"><div class="table-responsive"><table class="table table-condensed po-table" id="po-lines" style="width:100%"></table></div></div>
 			</div>
 
-			<div class="po-card" style="margin-bottom:24px">
+			<div class="po-card uk-skin-card" style="margin-bottom:24px">
 				<details class="po-how">
 					<summary>How these figures are worked out</summary>
 					<ul>
@@ -282,6 +301,7 @@ include_once('../v3/includes/sidebar.php');
 						<li><strong>Pending sales value</strong>: pending qty × unit price, where unit price is the average OC unit price less the average OC discount for that case and item. Excludes GST.</li>
 						<li><strong>Age</strong>: days since the customer PO date on the sales case. Cases without a PO date show “No PO date”.</li>
 						<li><strong>Team</strong>: the salesperson’s team in Sales Team Groups. Anyone in no team, or in more than one, is under “Unassigned” (see the data notes).</li>
+						<li><strong>Share donuts</strong>: each slice is a pending sales value as a share of the donut’s total (shown above it). A donut keeps every slice of the dimension you filter by, the others dimmed, like the bar charts. Click a slice to filter the page; the “Other” slice lists its pending lines instead.</li>
 						<li><strong>Location</strong>: Model Town for customer codes starting MT, Show Room for SR.</li>
 						<?php if ($withCost) { ?><li><strong>Cost and margin</strong>: pending qty × landed unit cost (newest IGP cost lots for stock on hand, else the latest adjusted price × landing factor), the same as the report’s purchase price. Margin covers lines with a known cost only.</li><?php } ?>
 					</ul>
@@ -304,6 +324,7 @@ include_once('../v3/includes/sidebar.php');
 	var LABELS = { team: 'Team', brand: 'Brand', customer: 'Customer', salesperson: 'Salesperson', location: 'Location', age: 'Age' };
 
 	var ALL = [], TEAM_COLOR = {}, F = { q: '' }, charts = {}, linesTable = null, generatedAt = '';
+	var PERIOD = { from: '', to: '' }; // the OC period of the data on screen, as the server applied it
 
 	function el(id) { return document.getElementById(id); }
 	function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -376,8 +397,44 @@ include_once('../v3/includes/sidebar.php');
 		F[k] = (v === '' || v == null || F[k] === v) ? null : v; // clicking the active choice again clears it
 		apply();
 	}
+	/* ------------------------------------------------------------ applied filters (shared kit) */
+	var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	function longDate(d) { var p = String(d).split('-'); return +p[2] + ' ' + MONTHS[+p[1] - 1] + ' ' + p[0]; }
+	function periodText() {
+		if (!PERIOD.from && !PERIOD.to) return 'All OC dates';
+		return 'OC dates ' + (PERIOD.from ? longDate(PERIOD.from) : 'from the start') + ' – ' + (PERIOD.to ? longDate(PERIOD.to) : 'today');
+	}
+	function presetText() {
+		var o = el('p-range').querySelector('option[value="' + presetFor(PERIOD.from, PERIOD.to) + '"]');
+		return o ? o.text : '';
+	}
+	function appliedFilters() {
+		var out = [['OC date', presetText() + ' · ' + periodText()]];
+		KEYS.forEach(function (k) { out.push([LABELS[k], F[k] == null ? 'All' : F[k]]); });
+		if (F.q) out.push(['Search', F.q]);
+		return out;
+	}
+	function resetPeriod() {
+		// Same as choosing "This year" in the OC date list.
+		el('p-range').value = 'ytd'; el('p-from').value = new Date().getFullYear() + '-01-01'; el('p-to').value = '';
+		load();
+	}
 	function renderChips() {
 		var on = KEYS.filter(function (k) { return F[k] != null; });
+		if (window.UIKit) {
+			var isYtd = presetFor(PERIOD.from, PERIOD.to) === 'ytd';
+			var items = [{ label: 'OC date', value: presetText() + ' · ' + periodText(), clear: isYtd ? null : resetPeriod }];
+			on.forEach(function (k) { items.push({ label: LABELS[k], value: F[k], clear: function () { F[k] = null; apply(); } }); });
+			if (F.q) items.push({ label: 'Search', value: F.q, clear: function () { F.q = ''; el('f-q').value = ''; apply(); } });
+			UIKit.chips(el('po-chips'), items, {
+				meta: (on.length || F.q ? '' : 'Click a bar, cell or row to filter · ') + num(filtered().length) + ' of ' + num(ALL.length) + ' lines' + (generatedAt ? ' · read ' + String(generatedAt).substr(11, 5) : ''),
+				reset: function () {
+					KEYS.forEach(function (x) { F[x] = null; }); F.q = ''; el('f-q').value = '';
+					if (isYtd) apply(); else resetPeriod();
+				}
+			});
+			return;
+		}
 		if (!on.length && !F.q) { el('po-chips').innerHTML = '<span>Showing every pending line. Click a bar, cell or row to filter.</span>'; return; }
 		el('po-chips').innerHTML = '<span>Filtered by:</span>' + on.map(function (k) {
 			return '<span class="po-chip">' + esc(LABELS[k]) + ': ' + esc(F[k]) + '<button type="button" data-clear="' + k + '" aria-label="Remove ' + esc(LABELS[k]) + ' filter">×</button></span>';
@@ -394,8 +451,9 @@ include_once('../v3/includes/sidebar.php');
 
 	/* ------------------------------------------------------------ render */
 	function kpi(icon, color, label, value, sub, warn, title) {
-		return '<div class="po-kpi' + (warn ? ' po-kpi-warn' : '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="po-kpi-icon" style="background:' + color + '"><i class="fa ' + icon + '" aria-hidden="true"></i></div>' +
-			'<div style="min-width:0"><div class="po-kpi-label">' + esc(label) + '</div><div class="po-kpi-value">' + value + '</div><div class="po-kpi-sub">' + sub + '</div></div></div>';
+		return '<div class="po-kpi uk-skin-card' + (warn ? ' po-kpi-warn' : '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '><div class="po-kpi-icon" style="background:' + color + '"><i class="fa ' + icon + '" aria-hidden="true"></i></div>' +
+			'<div style="min-width:0"><div class="po-kpi-label uk-skin-kpi-label">' + esc(label) + '</div><div class="po-kpi-value uk-skin-kpi-value">' + value + '</div><div class="po-kpi-sub">' + sub + '</div>' +
+			'<span class="uk-kpi-period">' + esc(periodText()) + '</span></div></div>';
 	}
 	function renderKpis(rows) {
 		var value = 0, q = 0, cases = {}, customers = {}, brands = {}, teams = {}, items = {}, old = 0, oldN = 0, cost = 0, costValue = 0, costLines = 0;
@@ -429,6 +487,66 @@ include_once('../v3/includes/sidebar.php');
 		charts[id] = Highcharts.chart(id, cfg);
 	}
 	function emptyChart(id) { if (charts[id]) { charts[id].destroy(); charts[id] = null; } el(id).innerHTML = '<div class="po-empty">No pending orders match these filters.</div>'; }
+
+	/* ------------------------------------------------------------ 3D share donuts (shared kit) */
+	// Same palette order as the kit's donuts; a filtered dimension keeps its slices, the rest dimmed.
+	var DONUT_COLORS = ['#1a68b2', '#13a073', '#e9a82a', '#7b5cc9', '#22a6c8', '#d0587e', '#eb6834', '#5c6bc0', '#8bb33b', '#b8382b', '#4e7fa8', '#9aa5b1'];
+	var AGE_COLORS = ['#13a073', '#8bb33b', '#e9a82a', '#eb6834', '#b8382b', '#9aa5b1']; // follows AGE_BANDS: fresh green to old red, no date grey
+	var DONUTS = ['c-share', 'c-brand-share', 'c-age-share', 'c-cust-share'];
+	var DONUT_PLURAL = { team: 'teams', brand: 'brands', age: 'age bands', customer: 'customers' };
+	function dimColor(k, key, c) { return F[k] != null && F[k] !== key && window.Highcharts ? Highcharts.color(c).setOpacity(0.25).get() : c; }
+	function dimValue(r, k) { return k === 'age' ? r.band : r[k]; }
+	/** Removes a donut and its total line, leaving the page's empty message. */
+	function clearDonut(id, msg) {
+		var t = el(id), i = t.getAttribute('data-highcharts-chart');
+		if (i != null && window.Highcharts && Highcharts.charts[+i]) { try { Highcharts.charts[+i].destroy(); } catch (e) {} }
+		t.removeAttribute('data-highcharts-chart');
+		var line = t.previousElementSibling;
+		if (line && line.classList.contains('uk-donut-total')) line.parentNode.removeChild(line);
+		t.innerHTML = '<div class="po-empty">' + esc(msg || 'No pending orders match these filters.') + '</div>';
+	}
+	/** Pending lines behind one or more slices of a dimension, for the other filters on the page. */
+	function sliceLines(k, keys) {
+		var set = {};
+		keys.forEach(function (x) { set[x] = 1; });
+		return ALL.filter(function (r) { return set[dimValue(r, k)] === 1 && matches(r, k); }).sort(function (a, b) { return b.value - a.value; });
+	}
+	var SLICE_COLS = ['Sales case', 'PO date', 'Age (days)', 'Customer', 'Brand', 'Item', 'Team', 'Salesperson', 'Pending qty', 'Pending value (PKR)'];
+	function sliceRow(r) {
+		return [{ html: caseLink(r.case) }, r.poDate ? dmy(r.poDate) : '', r.age == null ? '' : r.age, r.customer, r.brand,
+			[r.partNo || r.stockid, r.description].filter(function (v) { return v; }).join(' · '), r.team, r.salesperson, r.qtyPending, r.value];
+	}
+	/**
+	 * One share donut: groups from sumBy() for dimension k. A slice click filters the page by that
+	 * value, as a bar click does; the folded "Other" slice opens its pending lines in the records drawer.
+	 */
+	function shareDonut(id, k, groups, title, maxSlices) {
+		var others = KEYS.some(function (x) { return x !== k && F[x] != null; }) || !!F.q;
+		var left = groups.filter(function (g) { return !(g.value > 0); }).length;
+		el(id + '-sub').textContent = '100% = pending sales value, all ' + DONUT_PLURAL[k] + (others ? ' (other filters applied)' : '') +
+			(F[k] != null ? ' · selection highlighted' : '') + (left ? ' · ' + left + ' with no positive value left out' : '');
+		if (!window.UIKit || !UIKit.donut3d) { clearDonut(id, 'Charts are not available on this page.'); return; }
+		var data = groups.filter(function (g) { return g.value > 0; });
+		if (!data.length) { clearDonut(id); return; }
+		var rank = 0;
+		UIKit.donut3d(el(id), {
+			title: title,
+			maxSlices: maxSlices || 10,
+			format: pkr,
+			data: data.map(function (g) {
+				var c = k === 'team' ? teamColor(g.key) : k === 'age' ? AGE_COLORS[AGE_BANDS.indexOf(g.key)] || GREY : DONUT_COLORS[rank++ % DONUT_COLORS.length];
+				return { name: g.key, y: g.value, key: g.key, color: dimColor(k, g.key, c) };
+			}),
+			onSlice: function (slice) {
+				if (!slice.members) { setFilter(k, slice.key); return; }
+				UIKit.sliceDrawer(slice, {
+					title: LABELS[k], columns: SLICE_COLS, numeric: [2, 8, 9],
+					note: 'Pending order lines of the ' + slice.members.length + ' smaller ' + DONUT_PLURAL[k] + ', largest value first, for the other filters on the page. Click a named slice to filter the whole page instead.',
+					rowsFor: function (keys) { return sliceLines(k, keys).map(sliceRow); }
+				});
+			}
+		});
+	}
 	var AXIS = { lineColor: '#d5dbe1', tickColor: '#d5dbe1', labels: { style: { color: '#52606d', fontSize: '11.5px' } } };
 	var VAXIS = { title: { text: null }, gridLineColor: '#eef1f4', labels: { style: { color: '#7b8794', fontSize: '11px' }, formatter: function () { return short(this.value); } } };
 	var RANK_LIMIT = 10;
@@ -481,7 +599,8 @@ include_once('../v3/includes/sidebar.php');
 			el('po-age-values').hidden = true;
 			ranked('c-brand', []);
 			ranked('c-qty', []);
-			['c-team', 'c-brand', 'c-share', 'c-qty', 'c-age'].forEach(emptyChart);
+			['c-team', 'c-brand', 'c-qty', 'c-age'].forEach(emptyChart);
+			DONUTS.forEach(function (id) { clearDonut(id); });
 			return;
 		}
 		// A chart of the dimension being filtered keeps its other bars, dimmed, so the
@@ -513,19 +632,8 @@ include_once('../v3/includes/sidebar.php');
 			series: [{ name: 'Pending value', data: brands.map(function (b) { return { y: b.value, color: dim('brand', b.key, BAR), g: b }; }) }]
 		});
 
-		chart('c-share', {
-			chart: { type: 'pie', events: { render: function () {
-				var c = this, sr = c.series[0];
-				if (c.poLabel) c.poLabel.destroy();
-				if (!sr || !sr.center) return;
-				c.poLabel = c.renderer.text('<span style="font-size:12px;color:#52606d">PKR</span><br/><span style="font-size:19px;font-weight:700;color:#1f2d3a">' + short(total) + '</span>',
-					c.plotLeft + sr.center[0], c.plotTop + sr.center[1] - 4).attr({ align: 'center', zIndex: 5 }).add();
-			} } },
-			legend: { enabled: true, layout: 'vertical', align: 'right', verticalAlign: 'middle', itemStyle: { fontWeight: '500', color: '#1f2d3a', fontSize: '12px' }, labelFormatter: function () { return esc(this.name) + ' <span style="color:#7b8794">' + (this.percentage || 0).toFixed(1) + '%</span>'; }, useHTML: true },
-			tooltip: { useHTML: true, formatter: function () { return tip(this.point.g) + '<br>' + this.percentage.toFixed(1) + '% of pending value'; } },
-			plotOptions: { pie: { innerSize: '62%', borderColor: '#fff', borderWidth: 2, showInLegend: true, center: ['40%', '50%'], size: '88%', cursor: 'pointer', dataLabels: { enabled: false }, point: { events: { click: function () { setFilter('team', this.g.key); }, legendItemClick: function (e) { e.preventDefault(); setFilter('team', this.g.key); } } } } },
-			series: [{ name: 'Share', data: teams.map(function (t) { return { name: t.key, y: t.value, color: dim('team', t.key, teamColor(t.key)), sliced: F.team === t.key, g: t }; }) }]
-		});
+		// Team contribution: 3D donut of the same team totals as the bar chart; a slice click filters by team.
+		shareDonut('c-share', 'team', teams, 'Team contribution');
 
 		var bq = ranked('c-qty', brandGroups.slice().sort(function (a, b) { return b.qty - a.qty || a.key.localeCompare(b.key); }));
 		chart('c-qty', {
@@ -559,6 +667,11 @@ include_once('../v3/includes/sidebar.php');
 			series: teamOrder.map(function (t) { return { name: t, color: teamColor(t), data: bands.map(function (b) { return { y: cell[t + '|' + b] || 0, color: dim('age', b, teamColor(t)) }; }) }; })
 		});
 		renderAgeValues(teamOrder, bands, cell);
+
+		// Share donuts over the same rows as the bar and ageing charts: top 9 named, the rest one "Other" slice.
+		shareDonut('c-brand-share', 'brand', brandGroups, 'Brand share of pending value');
+		shareDonut('c-age-share', 'age', sumBy(ageRows, 'band').sort(function (a, b) { return AGE_BANDS.indexOf(a.key) - AGE_BANDS.indexOf(b.key); }), 'Pending value by waiting time');
+		shareDonut('c-cust-share', 'customer', sumBy(except('customer'), 'customer').sort(byValue), 'Customer concentration of pending value');
 	}
 
 	function renderMatrix(rows) {
@@ -751,6 +864,7 @@ include_once('../v3/includes/sidebar.php');
 			.then(function (d) {
 				if (d.error) throw new Error(d.error);
 				generatedAt = d.generatedAt;
+				PERIOD = d.period || { from: el('p-from').value, to: el('p-to').value };
 				ALL = d.rows.map(function (a) {
 					var o = {};
 					d.cols.forEach(function (c, i) { o[c] = a[i]; });
@@ -865,6 +979,11 @@ include_once('../v3/includes/sidebar.php');
 	});
 	['p-from', 'p-to'].forEach(function (id) { el(id).addEventListener('change', function () { el('p-range').value = presetFor(el('p-from').value, el('p-to').value); load(); }); });
 	el('po-csv').addEventListener('click', csv);
+	if (window.UIKit) {
+		UIKit.context(function () { return { title: 'Pending Orders Dashboard', filters: ALL.length || generatedAt ? appliedFilters() : [] }; });
+		// Summary tables only: the line list is a paginated DataTable with its own CSV button, and the case list pages itself.
+		UIKit.tables('#po-app #t-matrix, #po-app #t-customers, #po-app #t-people, #po-app #t-age-values');
+	}
 	el('po-print').addEventListener('click', function () { window.print(); });
 	window.addEventListener('resize', function () { Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].reflow(); }); });
 	load();

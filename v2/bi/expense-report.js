@@ -18,6 +18,14 @@
         tabUsers: { field: 'total', direction: 'desc' }
     };
     var expenseTypeSortState = { field: 'total', direction: 'desc' };
+    var appliedFilters = [];
+    var chartExports = {};
+    var chartFirstColumn = {
+        expenseTrendChart: 'Month', expenseCategoryChart: 'Category', expenseStatusChart: 'Workflow status', expenseOwnerChart: 'User',
+        expenseUserChart: 'User', expenseUserExpenseChart: 'User / expense code', expenseTabChart: 'Expense tab', expenseTypeChart: 'Expense code',
+        expenseTypeActivityChart: 'Activity status', expenseCodeChart: 'Expense code', expenseGlChart: 'GL group', expenseAccountingCenterChart: 'Cost centre'
+    };
+    var expenseTabLabels = { summary: 'Summary', types: 'Expense type analysis', tabs: 'Tab analysis', users: 'User analysis', accounting: 'Accounting', transactions: 'Transactions' };
 
     function escapeHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (character) {
@@ -229,13 +237,13 @@
             ? '<span class="expense-change expense-change-neutral">Ended</span>'
             : changeBadge(row.change_percent);
         var detail = badge
-            + '<span class="expense-subtext">Prior: ' + escapeHtml(formatAmount(row.previous_total)) + '</span>'
-            + '<span class="expense-subtext">' + escapeHtml(signedAmount(row.change_amount)) + '</span>';
+            + ' <span class="expense-subtext">Prior: ' + escapeHtml(formatAmount(row.previous_total)) + '</span>'
+            + ' <span class="expense-subtext">' + escapeHtml(signedAmount(row.change_amount)) + '</span>';
         if (row.transaction_change !== undefined) {
-            detail += '<span class="expense-subtext">Transactions: ' + escapeHtml(signedNumber(row.transaction_change)) + '</span>';
+            detail += ' <span class="expense-subtext">Transactions: ' + escapeHtml(signedNumber(row.transaction_change)) + '</span>';
         }
         if (row.receipt_coverage_change_points !== undefined) {
-            detail += '<span class="expense-subtext">Receipts: ' + escapeHtml(signedNumber(row.receipt_coverage_change_points, 1)) + ' pts</span>';
+            detail += ' <span class="expense-subtext">Receipts: ' + escapeHtml(signedNumber(row.receipt_coverage_change_points, 1)) + ' pts</span>';
         }
         return detail;
     }
@@ -363,7 +371,7 @@
 
         var centers = report.breakdowns.cost_centers || [];
         document.getElementById('expenseCenterTable').innerHTML = centers.length ? centers.map(function (row) {
-            return '<tr><td>' + escapeHtml(row.cost_center || 'Unassigned') + '<span class="expense-subtext">' + escapeHtml(row.cost_center_code || 'No code') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
+            return '<tr><td>' + escapeHtml(row.cost_center || 'Unassigned') + ' <span class="expense-subtext">' + escapeHtml(row.cost_center_code || 'No code') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
         }).join('') : modernEmptyRow(5, 'No cost-centre totals are available.');
         document.getElementById('expenseCenterCaption').textContent = centers.length + (centers.length === 1 ? ' cost centre' : ' cost centres');
     }
@@ -396,8 +404,8 @@
 
         document.getElementById('expenseTypeTable').innerHTML = rows.length ? rows.map(function (row) {
             var tag = row.tagdescription || row.tag || 'Unmapped';
-            var localText = formatAmount(row.local_purchase_total) + '<span class="expense-subtext">' + formatNumber(row.local_purchase_count) + ' transactions</span>';
-            return '<tr class="expense-type-drilldown" data-expense-type-code="' + escapeHtml(row.codeexpense) + '" title="Open transactions for this expense type"><td>' + escapeHtml(row.catalog_status) + '</td><td>' + escapeHtml(row.activity_status) + '</td><td><strong>' + escapeHtml(row.codeexpense) + '</strong></td><td>' + escapeHtml(row.description) + '</td><td>' + escapeHtml(row.category) + '</td><td>' + escapeHtml(row.spend_class) + '</td><td>' + escapeHtml(row.glaccount || '—') + '</td><td>' + escapeHtml(row.accountname || 'Unmapped') + '</td><td>' + escapeHtml(row.account_group || 'Unmapped') + '</td><td>' + escapeHtml(row.sectionname || 'Unmapped') + '</td><td>' + escapeHtml(tag) + '<span class="expense-subtext">' + escapeHtml(row.tag || '') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + formatNumber(row.tab_count) + '</td><td class="text-right">' + formatNumber(row.user_count) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.gross_outflow)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.credits)) + '</td><td class="text-right">' + localText + '</td><td class="text-right">' + escapeHtml(formatAmount(row.posted_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.pending_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.authorized_unposted_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.previous_total)) + '</td><td class="text-right">' + changeBadge(row.change_percent) + '<span class="expense-subtext">' + escapeHtml(formatAmount(row.change_amount)) + '</span></td><td class="text-right">' + formatNumber(row.missing_receipt_count) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.receipt_coverage_percent)) + '</td></tr>';
+            var localText = formatAmount(row.local_purchase_total) + ' <span class="expense-subtext">' + formatNumber(row.local_purchase_count) + ' transactions</span>';
+            return '<tr class="expense-type-drilldown" data-expense-type-code="' + escapeHtml(row.codeexpense) + '" title="Open transactions for this expense type"><td>' + escapeHtml(row.catalog_status) + '</td><td>' + escapeHtml(row.activity_status) + '</td><td><strong>' + escapeHtml(row.codeexpense) + '</strong></td><td>' + escapeHtml(row.description) + '</td><td>' + escapeHtml(row.category) + '</td><td>' + escapeHtml(row.spend_class) + '</td><td>' + escapeHtml(row.glaccount || '—') + '</td><td>' + escapeHtml(row.accountname || 'Unmapped') + '</td><td>' + escapeHtml(row.account_group || 'Unmapped') + '</td><td>' + escapeHtml(row.sectionname || 'Unmapped') + '</td><td>' + escapeHtml(tag) + ' <span class="expense-subtext">' + escapeHtml(row.tag || '') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + formatNumber(row.tab_count) + '</td><td class="text-right">' + formatNumber(row.user_count) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.gross_outflow)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.credits)) + '</td><td class="text-right">' + localText + '</td><td class="text-right">' + escapeHtml(formatAmount(row.posted_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.pending_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.authorized_unposted_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.previous_total)) + '</td><td class="text-right">' + changeBadge(row.change_percent) + ' <span class="expense-subtext">' + escapeHtml(formatAmount(row.change_amount)) + '</span></td><td class="text-right">' + formatNumber(row.missing_receipt_count) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.receipt_coverage_percent)) + '</td></tr>';
         }).join('') : modernEmptyRow(26, 'No configured expense types match this view.');
         document.getElementById('expenseTypeCaption').textContent = rows.length + (rows.length === 1 ? ' expense type' : ' expense types') + ' · ' + formatNumber(active.length) + ' active · ' + formatNumber(inactive.length) + ' with no current activity · ' + report.metadata.default_currency;
     }
@@ -412,7 +420,7 @@
     function renderExpenseCodes() {
         var rows = report.breakdowns.expense_codes || [];
         document.getElementById('expenseCodeTable').innerHTML = rows.length ? rows.map(function (row) {
-            return '<tr><td>' + escapeHtml(row.category) + '</td><td>' + escapeHtml(row.codeexpense) + '</td><td>' + escapeHtml(row.description) + '</td><td>' + escapeHtml(row.glaccount || '—') + '<span class="expense-subtext">' + escapeHtml(row.accountname || 'Unmapped') + '</span></td><td>' + escapeHtml(row.account_group || 'Unmapped') + '</td><td>' + escapeHtml(row.sectionname || 'Unmapped') + '</td><td>' + escapeHtml(row.spend_class) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
+            return '<tr><td>' + escapeHtml(row.category) + '</td><td>' + escapeHtml(row.codeexpense) + '</td><td>' + escapeHtml(row.description) + '</td><td>' + escapeHtml(row.glaccount || '—') + ' <span class="expense-subtext">' + escapeHtml(row.accountname || 'Unmapped') + '</span></td><td>' + escapeHtml(row.account_group || 'Unmapped') + '</td><td>' + escapeHtml(row.sectionname || 'Unmapped') + '</td><td>' + escapeHtml(row.spend_class) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
         }).join('') : modernEmptyRow(11, 'No expense codes match this view.');
         document.getElementById('expenseCodeCaption').textContent = rows.length + (rows.length === 1 ? ' complete expense code' : ' complete expense codes');
 
@@ -509,13 +517,13 @@
         var users = report.breakdowns.users || [];
         var userTable = document.getElementById('expenseUserTable');
         userTable.innerHTML = users.length ? users.map(function (row) {
-            return '<tr><td><span class="expense-category-name">' + escapeHtml(row.owner) + '</span><span class="expense-subtext">' + escapeHtml(row.usercode || 'No user code') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + formatNumber(row.tab_count) + '</td><td class="text-right">' + formatNumber(row.expense_code_count) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.pnl_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.balance_sheet_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.unclassified_total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.receipt_coverage_percent)) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
+            return '<tr><td><span class="expense-category-name">' + escapeHtml(row.owner) + '</span> <span class="expense-subtext">' + escapeHtml(row.usercode || 'No user code') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + formatNumber(row.tab_count) + '</td><td class="text-right">' + formatNumber(row.expense_code_count) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.pnl_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.balance_sheet_total)) + '</td><td class="text-right">' + escapeHtml(formatAmount(row.unclassified_total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.receipt_coverage_percent)) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
         }).join('') : modernEmptyRow(11, 'No user totals match this view.');
         document.getElementById('expenseUserCaption').textContent = users.length + (users.length === 1 ? ' complete user' : ' complete users') + ' · consolidated across visible expense tabs';
 
         var details = report.breakdowns.user_expenses || [];
         document.getElementById('expenseUserExpenseTable').innerHTML = details.length ? details.map(function (row) {
-            return '<tr><td><span class="expense-category-name">' + escapeHtml(row.owner) + '</span><span class="expense-subtext">' + escapeHtml(row.usercode || 'No user code') + '</span></td><td><span class="expense-category-name">' + escapeHtml(row.category) + '</span><span class="expense-subtext">' + escapeHtml(row.spend_class) + '</span></td><td>' + escapeHtml(row.codeexpense) + '</td><td>' + escapeHtml(row.description) + '</td><td>' + escapeHtml(row.glaccount || '—') + '<span class="expense-subtext">' + escapeHtml(row.account_group || 'Unmapped') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + formatNumber(row.tab_count) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
+            return '<tr><td><span class="expense-category-name">' + escapeHtml(row.owner) + '</span> <span class="expense-subtext">' + escapeHtml(row.usercode || 'No user code') + '</span></td><td><span class="expense-category-name">' + escapeHtml(row.category) + '</span> <span class="expense-subtext">' + escapeHtml(row.spend_class) + '</span></td><td>' + escapeHtml(row.codeexpense) + '</td><td>' + escapeHtml(row.description) + '</td><td>' + escapeHtml(row.glaccount || '—') + ' <span class="expense-subtext">' + escapeHtml(row.account_group || 'Unmapped') + '</span></td><td class="text-right">' + escapeHtml(formatAmount(row.total)) + '</td><td class="text-right">' + escapeHtml(formatPercent(row.share_percent)) + '</td><td class="text-right">' + formatNumber(row.transaction_count) + '</td><td class="text-right">' + formatNumber(row.tab_count) + '</td><td class="text-right">' + comparisonCell(row) + '</td></tr>';
         }).join('') : modernEmptyRow(10, 'No user expense detail matches this view.');
         document.getElementById('expenseUserExpenseCaption').textContent = formatNumber(details.length) + (details.length === 1 ? ' complete user/code combination' : ' complete user/code combinations');
     }
@@ -524,8 +532,8 @@
         var data = report.transactions;
         var rows = data.rows || [];
         document.getElementById('expenseTransactionTable').innerHTML = rows.length ? rows.map(function (row) {
-            var original = row.currency !== report.metadata.default_currency ? '<span class="expense-subtext">' + escapeHtml(row.currency + ' ' + formatNumber(row.original_amount, 2)) + '</span>' : '';
-            return '<tr><td>' + escapeHtml(row.date) + '<span class="expense-subtext">#' + formatNumber(row.counterindex) + '</span></td><td><span class="expense-category-name">' + escapeHtml(row.category) + '</span><span class="expense-subtext">' + escapeHtml(row.codeexpense + ' · ' + row.description) + '</span></td><td>' + escapeHtml(row.owner) + '<span class="expense-subtext">' + escapeHtml(row.usercode || 'No user code') + ' · ' + escapeHtml(row.cost_center) + ' · ' + escapeHtml(row.tabcode) + '</span></td><td>' + escapeHtml(row.glaccount || '—') + '<span class="expense-subtext">' + escapeHtml(row.account_group || 'Unmapped') + ' · ' + escapeHtml(row.sectionname || 'Unmapped') + '</span></td><td><span class="expense-workflow expense-workflow-' + escapeHtml(row.workflow_status) + '">' + escapeHtml(statusLabel(row.workflow_status)) + '</span></td><td class="expense-note-cell" title="' + escapeHtml(row.notes) + '">' + escapeHtml(row.notes || '—') + '</td><td>' + (row.has_receipt ? '<span class="expense-evidence-ok"><i class="fa fa-check-circle"></i> Available</span>' : '<span class="expense-evidence-missing"><i class="fa fa-exclamation-circle"></i> Missing</span>') + '</td><td class="text-right ' + (row.entry_kind === 'credit' ? 'expense-credit' : '') + '"><strong>' + escapeHtml(formatAmount(row.functional_amount)) + '</strong>' + original + '</td></tr>';
+            var original = row.currency !== report.metadata.default_currency ? ' <span class="expense-subtext">' + escapeHtml(row.currency + ' ' + formatNumber(row.original_amount, 2)) + '</span>' : '';
+            return '<tr><td>' + escapeHtml(row.date) + ' <span class="expense-subtext">#' + formatNumber(row.counterindex) + '</span></td><td><span class="expense-category-name">' + escapeHtml(row.category) + '</span> <span class="expense-subtext">' + escapeHtml(row.codeexpense + ' · ' + row.description) + '</span></td><td>' + escapeHtml(row.owner) + ' <span class="expense-subtext">' + escapeHtml(row.usercode || 'No user code') + ' · ' + escapeHtml(row.cost_center) + ' · ' + escapeHtml(row.tabcode) + '</span></td><td>' + escapeHtml(row.glaccount || '—') + ' <span class="expense-subtext">' + escapeHtml(row.account_group || 'Unmapped') + ' · ' + escapeHtml(row.sectionname || 'Unmapped') + '</span></td><td><span class="expense-workflow expense-workflow-' + escapeHtml(row.workflow_status) + '">' + escapeHtml(statusLabel(row.workflow_status)) + '</span></td><td class="expense-note-cell" title="' + escapeHtml(row.notes) + '">' + escapeHtml(row.notes || '—') + '</td><td>' + (row.has_receipt ? '<span class="expense-evidence-ok"><i class="fa fa-check-circle"></i> Available</span>' : '<span class="expense-evidence-missing"><i class="fa fa-exclamation-circle"></i> Missing</span>') + '</td><td class="text-right ' + (row.entry_kind === 'credit' ? 'expense-credit' : '') + '"><strong>' + escapeHtml(formatAmount(row.functional_amount)) + '</strong>' + original + '</td></tr>';
         }).join('') : '<tr><td colspan="8" class="expense-empty">No transactions match this view.</td></tr>';
         var first = data.total_rows ? ((data.page - 1) * data.page_size) + 1 : 0;
         var last = Math.min(data.total_rows, data.page * data.page_size);
@@ -538,7 +546,8 @@
 
     function modernSelectedOptionLabel(id) {
         var select = document.getElementById(id);
-        if (!select || !select.value || !select.options[select.selectedIndex]) { return ''; }
+        // The search box is an input, not a select: it has no options (its value is used as the label).
+        if (!select || !select.value || !select.options || !select.options[select.selectedIndex]) { return ''; }
         return select.options[select.selectedIndex].text;
     }
 
@@ -656,6 +665,7 @@
             status: { id: 'expenseStatus', label: 'Workflow' },
             receipt: { id: 'expenseReceipt', label: 'Evidence' },
             entryKind: { id: 'expenseEntryKind', label: 'Entry type' },
+            currency: { id: 'expenseCurrency', label: 'Currency' },
             search: { id: 'expenseSearch', label: 'Search' },
             minAmount: { id: 'expenseMinAmount', label: 'Minimum' },
             maxAmount: { id: 'expenseMaxAmount', label: 'Maximum' }
@@ -665,16 +675,48 @@
             var value = selectedValue(fields[key].id);
             if (!value) { return; }
             var label = fields[key].id === 'expenseMinAmount' || fields[key].id === 'expenseMaxAmount' ? value : modernSelectedOptionLabel(fields[key].id) || value;
-            active.push({ key: key, label: fields[key].label + ': ' + label });
+            active.push({ key: key, label: fields[key].label + ': ' + label, name: fields[key].label, value: label });
         });
         if (!document.getElementById('expenseIncludeLocalPurchases').checked) {
-            active.push({ key: 'includeLocalPurchases', label: 'Local purchases: excluded' });
+            active.push({ key: 'includeLocalPurchases', label: 'Local purchases: excluded', name: 'Local purchases', value: 'excluded' });
         }
         document.getElementById('expenseFilterCount').textContent = active.length ? active.length + (active.length === 1 ? ' active filter' : ' active filters') : 'All filters available';
         document.getElementById('expenseFilterSummary').textContent = active.length ? active.length + (active.length === 1 ? ' filter is applied' : ' filters are applied') + ' to every view and export' : 'All expense data in the selected period';
         document.getElementById('expenseActiveFilters').innerHTML = active.length ? active.map(function (item) {
             return '<button type="button" class="expense-filter-chip" data-clear-filter="' + escapeHtml(item.key) + '">' + escapeHtml(item.label) + ' <i class="fa fa-times"></i></button>';
         }).join('') : '<span class="expense-no-filter-chip">No additional filters</span>';
+        renderAppliedState(active);
+    }
+
+    function displayDate(value) {
+        var date = /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? new Date(value + 'T00:00:00') : null;
+        return date && !isNaN(date.getTime()) ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : String(value || '');
+    }
+
+    function appliedPeriod() {
+        var range = report && report.metadata && report.metadata.filters ? report.metadata.filters.date_range : null;
+        return range ? displayDate(range.start) + ' – ' + displayDate(range.end) : displayDate(selectedValue('expenseStartDate')) + ' – ' + displayDate(selectedValue('expenseEndDate'));
+    }
+
+    function comparedPeriod() {
+        var previous = report && report.summary && report.summary.comparison ? report.summary.comparison.previous_range || {} : {};
+        return previous.start && previous.end ? displayDate(previous.start) + ' – ' + displayDate(previous.end) : '';
+    }
+
+    /** Exact period under period-total KPI tiles, and the applied-filter chips of the shared dashboard kit. */
+    function renderAppliedState(active) {
+        appliedFilters = active;
+        var periodLabels = document.querySelectorAll('#expenseReport .expense-kpi .uk-kpi-period');
+        for (var i = 0; i < periodLabels.length; i++) { periodLabels[i].textContent = appliedPeriod(); }
+        if (!window.UIKit) { return; }
+        document.getElementById('expenseActiveFilters').style.display = 'none';
+        var items = [{ label: 'Period', value: appliedPeriod() }];
+        if (comparedPeriod()) { items.push({ label: 'Compared with', value: comparedPeriod() }); }
+        active.forEach(function (item) { items.push({ label: item.name, value: item.value, clear: function () { clearExpenseFilter(item.key); } }); });
+        window.UIKit.chips(document.getElementById('expenseApplied'), items, {
+            reset: function () { clearExpenseFilters(active.map(function (item) { return item.key; })); },
+            meta: formatNumber(report.summary.transaction_count) + ' matching transactions · updated ' + report.metadata.generated_at_utc + ' UTC'
+        });
     }
 
     function modernDestroyChart(canvasId) {
@@ -683,6 +725,8 @@
             canvas.removeEventListener('click', chartHandlers[canvasId]);
         }
         delete chartHandlers[canvasId];
+        var tip = canvas && canvas.parentNode ? canvas.parentNode.querySelector('.expense-chart-tip') : null;
+        if (tip) { tip.style.display = 'none'; }
         if (charts[canvasId] && typeof charts[canvasId].destroy === 'function') { charts[canvasId].destroy(); }
         delete charts[canvasId];
     }
@@ -737,9 +781,31 @@
         return canvas;
     }
 
+    /** Expand and download (shared dashboard kit) for one drawn chart; data holds the values it was drawn from. */
+    function chartTools(canvasId, data) {
+        chartExports[canvasId] = data;
+        var canvas = document.getElementById(canvasId);
+        if (!canvas || !window.UIKit) { return; }
+        if (data) {
+            window.UIKit.attachVisual(canvas.parentNode, {
+                rows: function () { return chartExports[canvasId] || null; },
+                // Chart.js 1 draws at a fixed size: draw again to fit the expanded (or restored) panel.
+                reflow: function () { renderChartsForTab(activeTab); }
+            });
+        }
+        var panel = canvas.parentNode.closest ? canvas.parentNode.closest('.expense-panel') : null;
+        var bar = panel ? panel.querySelector('[data-uk-tools-for]') : null;
+        if (bar) { bar.style.display = data ? '' : 'none'; }
+    }
+
+    function chartAmountHead(label) {
+        return label + ' (' + report.metadata.default_currency + ')';
+    }
+
     function modernChartUnavailable(canvasId, message) {
         var canvas = document.getElementById(canvasId);
         if (!canvas) { return; }
+        chartTools(canvasId, null);
         canvas.style.display = 'none';
         var node = document.createElement('div');
         node.className = 'expense-chart-message';
@@ -795,52 +861,115 @@
         return text;
     }
 
-    function modernRenderCountDoughnut(canvasId, legendId, rows, labelKey, countKey, drilldownConfig) {
+    /** Removes a 3D donut drawn earlier in this element and the total line the kit puts above it. */
+    function donut3dReset(target) {
+        var H = window.Highcharts, index = target.getAttribute('data-highcharts-chart');
+        if (H && H.charts && index != null && H.charts[Number(index)]) { try { H.charts[Number(index)].destroy(); } catch (ignore) {} }
+        var line = target.previousElementSibling;
+        if (line && /(^| )uk-donut-total( |$)/.test(line.className)) { line.parentNode.removeChild(line); }
+        target.innerHTML = '';
+    }
+
+    function donut3dBasis(chartId, text) {
+        var basis = document.getElementById(chartId + 'Basis');
+        if (!basis) { return; }
+        basis.textContent = text || '';
+        basis.style.display = text ? '' : 'none';
+    }
+
+    /**
+     * A 3D donut (shared kit) over rows the page has already grouped (top values plus "Other (n)").
+     * Only values above zero are slices; net-credit values are left out and named in the line saying what 100% is.
+     * A slice runs the chart's existing drill-down: the same filter, or the exact-value choices for "Other".
+     */
+    function modernRender3dDonut(chartId, prepared, colors, o) {
+        var target = document.getElementById(chartId);
+        if (!window.UIKit || !window.UIKit.donut3d) {
+            modernChartUnavailable(chartId, 'Chart unavailable. Use the complete table.');
+            donut3dBasis(chartId, '');
+            return;
+        }
+        var slices = [], below = [], total = 0;
+        prepared.rows.forEach(function (row, index) {
+            var value = Number(o.value(row) || 0);
+            if (value > 0) { slices.push({ name: o.label(row), y: value, key: String(index), color: colors[index] }); total += value; }
+            else if (value < 0) { below.push(value); }
+        });
+        if (!slices.length) {
+            modernChartUnavailable(chartId, below.length ? 'Every value in this view is a net credit, so there is no share to show. Use the complete table.' : 'No values match the current filters.');
+            donut3dBasis(chartId, '');
+            return;
+        }
+        var leftOut = below.length ? ' · ' + below.length + (below.length === 1 ? ' value' : ' values') + ' with net credits (' + o.format(below.reduce(function (sum, value) { return sum + value; }, 0)) + ') left out' : '';
+        donut3dBasis(chartId, '100% = ' + (below.length ? o.partWhole : o.whole) + ', ' + o.format(total) + leftOut);
+        var panel = target.closest ? target.closest('.expense-panel') : null;
+        var bar = panel ? panel.querySelector('[data-uk-tools-for]') : null;
+        if (bar) { bar.style.display = ''; }
+        window.UIKit.donut3d(target, {
+            title: o.title,
+            data: slices,
+            format: o.format,
+            legend: false,
+            height: 270,
+            maxSlices: slices.length + 1,
+            onSlice: function (slice) {
+                var row = prepared.rows[Number(slice.key)];
+                if (row) { openChartDrilldown(o.config, row); }
+            }
+        });
+    }
+
+    function modernRenderCountDoughnut(canvasId, legendId, rows, labelKey, countKey, drilldownConfig, title) {
         modernDestroyChart(canvasId);
         var canvas = modernPrepareCanvas(canvasId);
         if (!canvas) { return; }
+        donut3dReset(canvas);
         var visible = (rows || []).filter(function (row) { return Number(row[countKey] || 0) > 0 || Number(row.previous_count || 0) > 0; });
         if (!visible.length) {
             modernChartUnavailable(canvasId, 'No configured expense types are available.');
+            donut3dBasis(canvasId, '');
             modernLegend(legendId, [], 'No catalogue activity in this filtered view.');
             return;
         }
-        if (typeof window.Chart === 'undefined') {
-            modernChartUnavailable(canvasId, 'Chart library unavailable. Use the complete table.');
-            return;
-        }
         var colors = modernChartColors(visible.length);
-        var data = visible.map(function (row, index) {
-            return { value: Number(row[countKey] || 0), color: colors[index], highlight: colors[index], label: row[labelKey] || 'Unmapped' };
+        var typeCount = function (value) { return formatNumber(value) + ' expense type' + (Number(value) === 1 ? '' : 's'); };
+        modernRender3dDonut(canvasId, { rows: visible, labelKey: labelKey }, colors, {
+            title: title,
+            value: function (row) { return row[countKey]; },
+            label: function (row) { return row[labelKey] || 'Unmapped'; },
+            format: typeCount,
+            whole: 'every expense type in this view (a count of types, not spend)',
+            partWhole: 'expense types counted in this view',
+            config: drilldownConfig
         });
-        charts[canvasId] = new window.Chart(canvas.getContext('2d')).Doughnut(data, { responsive: true, percentageInnerCutout: 48 });
-        modernBindChartClick(canvasId, charts[canvasId], { rows: visible, labelKey: labelKey }, drilldownConfig);
         modernLegend(legendId, visible.map(function (row, index) {
             var prior = row.previous_count === undefined ? '' : ' / prior ' + formatNumber(row.previous_count);
             return { label: row[labelKey] || 'Unmapped', color: colors[index], value: formatNumber(row[countKey]) + ' type' + (Number(row[countKey] || 0) === 1 ? '' : 's') + prior };
-        }), 'Current-period type count / prior-period count shown where available. Click a segment to drill down.');
+        }), 'Current-period type count / prior-period count shown where available. Click a slice to drill down.');
     }
 
-    function modernRenderDoughnut(canvasId, legendId, rows, labelKey, limit, drilldownConfig) {
+    function modernRenderDoughnut(canvasId, legendId, rows, labelKey, limit, drilldownConfig, names) {
         modernDestroyChart(canvasId);
         var canvas = modernPrepareCanvas(canvasId);
         if (!canvas) { return; }
+        donut3dReset(canvas);
         var prepared = modernChartRows(rows, labelKey, limit || 8);
         if (!prepared.rows.length) {
             modernChartUnavailable(canvasId, 'No values match the current filters.');
+            donut3dBasis(canvasId, '');
             modernLegend(legendId, [], 'No data in this filtered view.');
             return;
         }
-        if (typeof window.Chart === 'undefined') {
-            modernChartUnavailable(canvasId, 'Chart library unavailable. Use the complete table.');
-            return;
-        }
         var colors = modernChartColors(prepared.rows.length);
-        var data = prepared.rows.map(function (row, index) {
-            return { value: Math.abs(Number(row.total || 0)), color: colors[index], highlight: colors[index], label: modernChartLabel(row, labelKey) };
+        modernRender3dDonut(canvasId, prepared, colors, {
+            title: names.title,
+            value: function (row) { return row.total; },
+            label: function (row) { return modernChartLabel(row, labelKey); },
+            format: formatAmount,
+            whole: 'net spend across all ' + formatNumber(prepared.totalRows) + ' ' + (prepared.totalRows === 1 ? names.one : names.many) + ' in this view',
+            partWhole: 'net spend of the ' + names.many + ' above zero',
+            config: drilldownConfig
         });
-        charts[canvasId] = new window.Chart(canvas.getContext('2d')).Doughnut(data, { responsive: true, percentageInnerCutout: 48 });
-        modernBindChartClick(canvasId, charts[canvasId], prepared, drilldownConfig);
         modernLegend(legendId, prepared.rows.map(function (row, index) {
             return {
                 label: modernChartLabel(row, labelKey),
@@ -848,6 +977,58 @@
                 value: chartLegendValue(row) + ' / ' + formatPercent(report.summary.net_total ? (Number(row.total || 0) / report.summary.net_total) * 100 : 0)
             };
         }), prepared.totalRows > prepared.shownRows ? 'Top values plus Other; the complete table is below.' : 'Net spend share of this filtered view.');
+    }
+
+    /** Index of the bar or point under the pointer in a Chart.js 1 chart. */
+    function chartActiveIndex(chart) {
+        var element = chart && chart.activeElements ? chart.activeElements[0] : null;
+        if (!element) { return null; }
+        var sets = chart.datasets || [];
+        for (var i = 0; i < sets.length; i++) {
+            var list = sets[i].bars || sets[i].points || [];
+            var at = list.indexOf(element);
+            if (at >= 0) { return at; }
+        }
+        return null;
+    }
+
+    /**
+     * Chart.js 1 draws its tooltip on the canvas. With the shared kit, show the same figures as the kit's
+     * hover table instead (customTooltips hook). Without the kit the options are unchanged.
+     */
+    function chartTableTips(canvasId, options, build) {
+        if (!window.UIKit || !window.UIKit.tipTable) { return options; }
+        options.customTooltips = function (tooltip) {
+            var canvas = document.getElementById(canvasId);
+            if (!canvas || !canvas.parentNode) { return; }
+            var host = canvas.parentNode;
+            var tip = host.querySelector('.expense-chart-tip');
+            var index = tooltip ? chartActiveIndex(charts[canvasId]) : null;
+            if (index === null) {
+                if (tip) { tip.style.display = 'none'; }
+                return;
+            }
+            if (!tip) {
+                tip = document.createElement('div');
+                tip.className = 'expense-chart-tip';
+                host.appendChild(tip);
+            }
+            tip.innerHTML = build(index);
+            tip.style.display = 'block';
+            var x = canvas.offsetLeft + tooltip.x;
+            var y = canvas.offsetTop + tooltip.y;
+            var left = x + 14;
+            if (left + tip.offsetWidth > host.clientWidth) { left = Math.max(0, x - tip.offsetWidth - 14); }
+            tip.style.left = left + 'px';
+            tip.style.top = Math.max(0, Math.min(host.clientHeight - tip.offsetHeight, y - tip.offsetHeight / 2)) + 'px';
+        };
+        return options;
+    }
+
+    function tipChangeRow(current, previous) {
+        var change = Number(current || 0) - Number(previous || 0);
+        var percent = Number(previous || 0) ? (change / Math.abs(Number(previous))) * 100 : null;
+        return ['Change', escapeHtml(signedAmount(change)), percent == null ? 'no % base' : escapeHtml((percent >= 0 ? '+' : '') + formatPercent(percent)), null];
     }
 
     function modernRenderBar(canvasId, legendId, rows, labelKey, limit, captionId, drilldownConfig) {
@@ -875,8 +1056,23 @@
         charts[canvasId] = new window.Chart(canvas.getContext('2d')).Bar({
             labels: prepared.rows.map(function (row) { return modernChartLabel(row, labelKey); }),
             datasets: datasets
-        }, { responsive: true, scaleLabel: '<%=value%>', scaleFontColor: '#718393', scaleFontSize: 10, barValueSpacing: 8 });
+        }, chartTableTips(canvasId, { responsive: true, scaleLabel: '<%=value%>', scaleFontColor: '#718393', scaleFontSize: 10, barValueSpacing: 8 }, function (index) {
+            var row = prepared.rows[index] || {};
+            var lines = [['Current period', escapeHtml(formatAmount(row.total)), null, '#168a65']];
+            if (comparisonAvailable) {
+                lines.push(['Previous period', escapeHtml(formatAmount(row.previous_total)), null, '#9fb5c2']);
+                lines.push(tipChangeRow(row.total, row.previous_total));
+            }
+            if (row.transaction_count !== undefined) { lines.push(['Transactions', escapeHtml(formatNumber(row.transaction_count)), null, null]); }
+            return window.UIKit.tipTable(escapeHtml(modernChartLabel(row, labelKey)), lines, {
+                note: row.drilldown_rows && row.drilldown_rows.length ? 'Groups ' + formatNumber(row.drilldown_rows.length) + ' values · click to choose one' : (drilldownConfig ? 'Click to open the matching transactions' : '')
+            });
+        }));
         modernBindChartClick(canvasId, charts[canvasId], prepared, drilldownConfig);
+        chartTools(canvasId, {
+            head: [chartFirstColumn[canvasId] || 'Label', chartAmountHead('Current period')].concat(comparisonAvailable ? [chartAmountHead('Previous period')] : []),
+            rows: prepared.rows.map(function (row) { return [modernChartLabel(row, labelKey), Number(row.total || 0)].concat(comparisonAvailable ? [Number(row.previous_total || 0)] : []); })
+        });
         modernLegend(legendId, comparisonAvailable ? [{ label: 'Current period', color: '#168a65' }, { label: 'Previous period', color: '#9fb5c2' }] : [{ label: 'Current period', color: '#168a65' }], prepared.totalRows > prepared.shownRows ? 'Top values plus Other; click Other to choose an exact value.' : 'Click a bar to open its fully filtered transactions.');
     }
 
@@ -910,7 +1106,7 @@
         charts[canvasId] = new window.Chart(canvas.getContext('2d')).Line({
             labels: rows.map(function (row) { return row.period; }),
             datasets: datasets
-        }, {
+        }, chartTableTips(canvasId, {
             responsive: true,
             scaleLabel: '<%=value%>',
             scaleFontColor: '#718393',
@@ -926,8 +1122,23 @@
                     }
                 }
             }
-        });
+        }, function (index) {
+            var row = rows[index] || {};
+            var lines = [['Current period net spend', escapeHtml(formatAmount(row.total)), null, '#168a65']];
+            if (comparisonAvailable) {
+                lines.push(['Previous period net spend' + (row.comparison_period ? ' (' + escapeHtml(row.comparison_period) + ')' : ''), escapeHtml(formatAmount(row.previous_total)), null, '#9fb5c2']);
+                lines.push(tipChangeRow(row.total, row.previous_total));
+            }
+            lines.push(['Gross outflow', escapeHtml(formatAmount(row.gross_outflow)), null, '#2f7ea5'], ['Credits', escapeHtml(formatAmount(row.credits)), null, '#d98d2b']);
+            return window.UIKit.tipTable(escapeHtml(row.period || ''), lines, { note: 'Click to open this month\'s transactions' });
+        }));
         modernBindChartClick(canvasId, charts[canvasId], { rows: rows, labelKey: 'period' }, { period: true, targetTab: 'transactions' });
+        chartTools(canvasId, {
+            head: ['Month', chartAmountHead('Current period net spend')].concat(comparisonAvailable ? ['Comparison month', chartAmountHead('Previous period net spend')] : []).concat([chartAmountHead('Gross outflow'), chartAmountHead('Credits')]),
+            rows: rows.map(function (row) {
+                return [row.period, Number(row.total || 0)].concat(comparisonAvailable ? [row.comparison_period || '', Number(row.previous_total || 0)] : []).concat([Number(row.gross_outflow || 0), Number(row.credits || 0)]);
+            })
+        });
         var legend = [{ label: 'Current period net spend', color: '#168a65' }];
         if (comparisonAvailable) { legend.push({ label: 'Previous period net spend', color: '#9fb5c2' }); }
         legend.push({ label: 'Gross outflow', color: '#2f7ea5' }, { label: 'Credits', color: '#d98d2b' });
@@ -965,15 +1176,15 @@
         modernRenderDoughnut('expenseCategoryChart', 'expenseCategoryLegend', report.breakdowns.categories, 'category', 8, {
             targetTab: 'transactions',
             filters: [{ id: 'expenseCategory', valueKey: 'category' }]
-        });
+        }, { title: 'Net spend by category', one: 'category', many: 'categories' });
         modernRenderDoughnut('expenseStatusChart', 'expenseStatusLegend', report.breakdowns.statuses, 'workflow_status', 6, {
             targetTab: 'transactions',
             filters: [{ id: 'expenseStatus', valueKey: 'workflow_status' }]
-        });
+        }, { title: 'Net spend by workflow status', one: 'workflow status', many: 'workflow statuses' });
         modernRenderDoughnut('expenseOwnerChart', 'expenseOwnerLegend', report.breakdowns.users, 'owner', 8, {
             targetTab: 'transactions',
             filters: [{ id: 'expenseUser', valueKey: 'usercode', emptyValue: '__unassigned__' }]
-        });
+        }, { title: 'Net spend by user', one: 'user', many: 'users' });
 
     }
 
@@ -1044,7 +1255,7 @@
                 targetTab: 'transactions',
                 filters: [{ id: 'expenseExpenseCode', valueKey: 'codeexpense' }],
                 choiceLabel: function (row) { return row.codeexpense + ' / ' + (row.description || 'Unmapped'); }
-            });
+            }, 'Expense type activity');
             return;
         }
         if (tabName === 'accounting') {
@@ -1061,7 +1272,7 @@
             modernRenderDoughnut('expenseAccountingCenterChart', 'expenseAccountingCenterLegend', report.breakdowns.cost_centers, 'cost_center', 8, {
                 targetTab: 'transactions',
                 filters: [{ id: 'expenseCostCenter', valueKey: 'cost_center_code', emptyValue: '__unassigned__' }]
-            });
+            }, { title: 'Net spend by cost centre', one: 'cost centre', many: 'cost centres' });
         }
     }
 
@@ -1114,7 +1325,7 @@
         return window.SAHAMID_BI.expenseExportUrl + '?' + params.join('&');
     }
 
-    function clearExpenseFilter(key) {
+    function resetExpenseFilterControl(key) {
         if (key === 'includeLocalPurchases') {
             document.getElementById('expenseIncludeLocalPurchases').checked = true;
         } else {
@@ -1127,6 +1338,16 @@
             };
             if (ids[key]) { document.getElementById(ids[key]).value = ''; }
         }
+    }
+
+    function clearExpenseFilter(key) {
+        resetExpenseFilterControl(key);
+        currentPage = 1;
+        loadReport(false);
+    }
+
+    function clearExpenseFilters(keys) {
+        keys.forEach(resetExpenseFilterControl);
         currentPage = 1;
         loadReport(false);
     }
@@ -1251,6 +1472,19 @@
         currentPage = 1;
         loadReport(false);
     });
+
+    if (window.UIKit) {
+        window.UIKit.context(function () {
+            var filters = [['Period', appliedPeriod()]];
+            if (comparedPeriod()) { filters.push(['Compared with', comparedPeriod()]); }
+            appliedFilters.forEach(function (item) { filters.push([item.name, item.value]); });
+            if (document.getElementById('expenseIncludeLocalPurchases').checked) { filters.push(['Local purchases', 'included']); }
+            if (report && report.metadata) { filters.push(['Access', report.metadata.access_scope || ''], ['Amounts', report.metadata.default_currency || '']); }
+            return { title: 'Expense report · ' + (expenseTabLabels[activeTab] || activeTab), filters: filters };
+        });
+        // Summary tables hold every row; the paginated transaction table keeps its own Excel export.
+        window.UIKit.tables('#expenseReport .expense-table:not(.expense-transaction-table)');
+    }
 
     loadReport(false);
 }());
