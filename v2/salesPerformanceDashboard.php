@@ -306,11 +306,11 @@ function sdFoldClose() { echo '</div></section>'; }
 				// Shared pieces of a measure's panel: its brand donut and its customer ranking (both drawn by the script).
 				$brandBody = function ($m, $text, $quick = false) {
 					return ($quick ? '<div class="sd-quick" id="brand-quick-' . $m . '"></div>' : '')
-						. '<div id="brand-' . $m . '" class="sd-donut"></div><p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" data-brand-all="' . $m . '"><i class="fa fa-list" aria-hidden="true"></i> Show all brands</button></p><p class="sd-fine">' . $text . '</p>';
+						. '<div id="brand-' . $m . '" class="sd-donut"></div><p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" data-brand-inline="' . $m . '"><i class="fa fa-list" aria-hidden="true"></i> Show all brands</button> <button type="button" class="btn btn-default btn-sm" data-brand-all="' . $m . '"><i class="fa fa-external-link" aria-hidden="true"></i> Open full list</button></p><div class="sd-all-host" id="brand-inline-' . $m . '" hidden></div><p class="sd-fine">' . $text . '</p>';
 				};
 				$custBody = function ($m, $what) {
 					return '<div id="cust-' . $m . '" class="sd-chart"></div>'
-						. '<p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" data-cust-all="' . $m . '"><i class="fa fa-list" aria-hidden="true"></i> Show all customers</button></p>'
+						. '<p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" data-cust-inline="' . $m . '"><i class="fa fa-list" aria-hidden="true"></i> Show all customers</button> <button type="button" class="btn btn-default btn-sm" data-cust-all="' . $m . '"><i class="fa fa-external-link" aria-hidden="true"></i> Open full list</button></p><div class="sd-all-host" id="cust-inline-' . $m . '" hidden></div>'
 						. '<p class="sd-fine">The top ten customers by ' . $what . '. The dashed line is the mean and the dotted line the median across all customers. Click a bar to see that customer’s documents, split by brand.</p>';
 				};
 				$statNote = '<p class="sd-fine">Dashed line: mean across the weeks or months shown (per the Group by choice) · dotted line: median · shaded band: one standard deviation either side of the mean.</p>';
@@ -937,6 +937,7 @@ function trendSum(vals, buckets) {
 			.sort(function (a, b) { return b.y - a.y; });
 		var total = named.reduce(function (s, d) { return s + d.y; }, 0);
 		BRANDS[m] = { named: named, total: total };
+		refreshInline('brand', m);
 		var quick = bs.parts[BRAND_QUICK] || [], quickV = sums[BRAND_QUICK] || 0;
 		var qk = el('brand-quick-' + m);
 		if (qk) {
@@ -972,6 +973,7 @@ function trendSum(vals, buckets) {
 	/** Customer ranking: the top ten as bars (click one for its documents by brand); mean and median marked. */
 	function renderCustomers(m, groups, color) {
 		CUSTOMERS[m] = groups;
+		refreshInline('cust', m);
 		var total = groups.reduce(function (s, g) { return s + g.v; }, 0);
 		var top = groups.slice(0, 10);
 		foldSum('ov-' + m + '-cust', groups.length ? '<strong>' + num(groups.length) + '</strong> customer' + (groups.length === 1 ? '' : 's') + ' · top: ' + esc(top[0].name) + ' ' + pct(top[0].v / total) + ' of ' + pkrM(total) : 'No value in this period');
@@ -1000,7 +1002,28 @@ function trendSum(vals, buckets) {
 		rows.sort(function (a, b) { return b[3] - a[3]; });
 		UIKit.drawer({ title: g.name, subtitle: BRAND_TITLE[m] + ' · ' + periodText(), total: pkrM(g.v, 2), columns: ['Date', o.doc, 'Brand', 'Brand value (PKR)', 'Document value (PKR)', 'Sales case', 'Salesperson', 'Team'], numeric: [3, 4], rows: rows, empty: 'No documents.' });
 	}
-		/** Every brand of a measure in the period, largest first (the "Show all brands" list). */
+		/** A plain table for the full lists shown under a chart. */
+	function inlineTable(columns, numeric, rows) {
+		function cls(i) { return numeric.indexOf(i) >= 0 ? '' : ' class="sd-left"'; }
+		return '<div class="table-responsive"><table class="sd-table"><thead><tr>' + columns.map(function (c, i) { return '<th' + cls(i) + '>' + esc(c) + '</th>'; }).join('') +
+			'</tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td' + cls(i) + '>' + (typeof c === 'number' ? num(c) : esc(String(c))) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+	}
+	/** Fills the in-place full list under a customer or brand chart from the same data as the chart. */
+	function fillInline(kind, m) {
+		var host = el(kind + '-inline-' + m); if (!host) return;
+		if (kind === 'cust') {
+			var groups = CUSTOMERS[m] || [], total = groups.reduce(function (s, g) { return s + g.v; }, 0), pend = m === 'pd';
+			host.innerHTML = groups.length ? inlineTable(['Customer', pend ? 'Lines' : 'Documents', 'Value (PKR)', 'Share'], [1, 2, 3], groups.map(function (g) { return [g.name, g.n, Math.round(g.v * 100) / 100, pct(g.v / total)]; }))
+				: '<p class="sd-empty">No customers for the teams selected in this period.</p>';
+		} else {
+			var b = BRANDS[m] || { named: [], total: 0 };
+			host.innerHTML = b.named.length ? inlineTable(['Brand', 'Value (PKR)', 'Share'], [1, 2], b.named.map(function (d) { return [d.name, Math.round(d.y * 100) / 100, pct(d.y / b.total)]; }))
+				: '<p class="sd-empty">No brands for the teams selected in this period.</p>';
+		}
+	}
+	function toggleInline(kind, m) { var host = el(kind + '-inline-' + m); if (!host) return; host.hidden = !host.hidden; if (!host.hidden) fillInline(kind, m); }
+	function refreshInline(kind, m) { var host = el(kind + '-inline-' + m); if (host && !host.hidden) fillInline(kind, m); }
+	/** Every brand of a measure in the period, largest first (the "Show all brands" list). */
 	function brandsAll(m) {
 		if (!window.UIKit) return;
 		var b = BRANDS[m] || { named: [], total: 0 }, total = b.total;
@@ -1814,6 +1837,8 @@ function showPanel() {
 				if (ca && window.UIKit) customersAll(ca.getAttribute('data-cust-all'));
 				var ba = e.target.closest('[data-brand-all]');
 				if (ba && window.UIKit) brandsAll(ba.getAttribute('data-brand-all'));
+				var ci = e.target.closest('[data-cust-inline]'); if (ci) toggleInline('cust', ci.getAttribute('data-cust-inline'));
+				var bi = e.target.closest('[data-brand-inline]'); if (bi) toggleInline('brand', bi.getAttribute('data-brand-inline'));
 				var b = e.target.closest('[data-docs]');
 			if (b && window.UIKit) openDocs(b.getAttribute('data-docs'));
 			if (e.target.closest('[data-quick]') && window.UIKit) {
