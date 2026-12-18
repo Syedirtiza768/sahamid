@@ -306,53 +306,53 @@ function sdFoldClose() { echo '</div></section>'; }
 				// Shared pieces of a measure's panel: its brand donut and its customer ranking (both drawn by the script).
 				$brandBody = function ($m, $text, $quick = false) {
 					return ($quick ? '<div class="sd-quick" id="brand-quick-' . $m . '"></div>' : '')
-						. '<div id="brand-' . $m . '" class="sd-donut"></div><p class="sd-fine">' . $text . '</p>';
+						. '<div id="brand-' . $m . '" class="sd-donut"></div><p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" data-brand-all="' . $m . '"><i class="fa fa-list" aria-hidden="true"></i> Show all brands</button></p><p class="sd-fine">' . $text . '</p>';
 				};
 				$custBody = function ($m, $what) {
 					return '<div id="cust-' . $m . '" class="sd-chart"></div>'
 						. '<p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" data-cust-all="' . $m . '"><i class="fa fa-list" aria-hidden="true"></i> Show all customers</button></p>'
 						. '<p class="sd-fine">The top ten customers by ' . $what . '. The dashed line is the mean and the dotted line the median across all customers. Click a bar to see that customer’s documents, split by brand.</p>';
 				};
-				$statNote = '<p class="sd-fine">Dashed line: mean across the weeks shown · dotted line: median · shaded band: one standard deviation either side of the mean.</p>';
+				$statNote = '<p class="sd-fine">Dashed line: mean across the weeks or months shown (per the Group by choice) · dotted line: median · shaded band: one standard deviation either side of the mean.</p>';
 				// Each panel: title, colour and its folding sections [key, title, open the first time, body].
 				$ovPanels = [
 					'q' => ['Quotations', '#1976d2', [
 						['ov-q-trend', 'Quotation value by week', true, '<div id="ov-c-q" class="sd-chart"></div>' . $statNote],
+						['ov-q-team', 'Quotation value by team', false, '<div id="ov-q-team-c" class="sd-chart"></div><p class="sd-fine">The same quotations and values as the Quotation value figure, by the salesperson’s team. Click a bar to see its quotations.</p>'],
 						['ov-q-brand', 'Quotation value by brand', true, $brandBody('q', 'The split of value quoted with stock items, by each item’s brand in the item master (first option). Quick quotations are typed without stock items, so they have no brand and are shown separately above. Click a slice to see the quotations behind it.', true)],
 						['ov-q-cust', 'Quotation value by customer', false, $custBody('q', 'quotation value')],
 						['ov-q-enq', 'Enquiries received and not yet answered', true, '<div class="sd-slot sd-slot-2" data-sr-slot="enq new"></div>'
 							. '<p class="sd-enq-actions"><button type="button" class="btn btn-default btn-sm" id="ov-enq-open"><i class="fa fa-list" aria-hidden="true"></i> Unanswered enquiry cases <span id="ov-enq-count"></span></button></p>'
 							. '<section class="uk-fold" data-uk-fold="ov-q-enq-more"><button type="button" class="uk-fold-head"><span class="uk-fold-title">More enquiry measures</span><span class="uk-fold-sum" id="ov-q-enq-more-sum">Unanswered including earlier enquiries · on closed cases</span></button>'
 							. '<div class="uk-fold-body"><div class="sd-slot sd-slot-2" data-sr-slot="open closed"></div></div></section>'],
-						['ov-q-team', 'Quotation value by team', false, '<div id="ov-q-team-c" class="sd-chart"></div><p class="sd-fine">The same quotations and values as the Quotation value figure, by the salesperson’s team. Click a bar to see its quotations.</p>'],
 						['ov-q-docs', 'Quotations, largest first', false, '<div id="ov-docs-q"></div>'],
 					]],
 					'po' => ['Purchase orders received', '#13a073', [
 						['ov-po-trend', 'PO value by week', true, '<div id="ov-c-po" class="sd-chart"></div>' . $statNote],
+						['ov-po-team', 'PO value by team', false, '<div class="sd-slot" data-sr-slot="po"></div>'],
 						['ov-po-brand', 'PO value by brand', true, $brandBody('po', 'Each OC’s value (first option, without GST) split across brands in proportion to its item lines, using each item’s brand in the item master. Click a slice to see the POs behind it.')],
 						['ov-po-cust', 'PO value by customer', false, $custBody('po', 'PO value')],
 						['ov-po-docs', 'Purchase orders received, largest first', true, '<div id="ov-docs-po"></div>'],
-						['ov-po-team', 'PO value by team', false, '<div class="sd-slot" data-sr-slot="po"></div>'],
 					]],
 					'dc' => ['Delivery challans', '#e9a82a', [
 						['ov-dc-trend', 'DC value by week', true, '<div id="ov-c-dc" class="sd-chart"></div>' . $statNote],
+						['ov-dc-team', 'DC value by team', false, '<div class="sd-slot" data-sr-slot="dc"></div>'],
 						['ov-dc-brand', 'DC value by brand', true, $brandBody('dc', 'Each DC’s value (first option, without GST, after approved exclusions) split across brands in proportion to its item lines. Click a slice to see the DCs behind it.')],
 						['ov-dc-cust', 'DC value by customer', false, $custBody('dc', 'DC value')],
 						['ov-dc-docs', 'Delivery challans, largest first', true, '<div id="ov-docs-dc"></div>'],
-						['ov-dc-team', 'DC value by team', false, '<div class="sd-slot" data-sr-slot="dc"></div>'],
 					]],
 					'inv' => ['Posted invoices', '#5c6bc0', [
 						['ov-inv-trend', 'Invoiced value by week', true, '<div id="ov-c-inv" class="sd-chart"></div>' . $statNote],
+						['ov-inv-team', 'Invoiced value by team', false, '<div class="sd-slot sd-slot-2" data-sr-slot="invoice invoiceCount"></div>'],
 						['ov-inv-brand', 'Invoiced value by brand', true, $brandBody('inv', 'Each posted invoice’s value (without GST) split across brands in proportion to its item lines. Click a slice to see the invoices behind it.')],
 						['ov-inv-cust', 'Invoiced value by customer', false, $custBody('inv', 'invoiced value')],
 						['ov-inv-docs', 'Invoices posted, largest first', true, '<div id="ov-docs-inv"></div>'],
-						['ov-inv-team', 'Invoiced value by team', false, '<div class="sd-slot sd-slot-2" data-sr-slot="invoice invoiceCount"></div>'],
 						['ov-inv-ar', 'Outstanding receivables', false, '<div class="sd-slot" data-sr-slot="ar"></div>'],
 					]],
 					'pd' => ['Pending DC value', '#7b5cc9', [
-						['ov-pd-cust', 'Pending DC value by customer', true, $custBody('pd', 'pending DC value')],
-						['ov-pd-brand', 'Pending DC value by brand', true, $brandBody('pd', 'Still to be delivered, as of today: OC quantity less DC quantity, at the OC price, split by each item’s brand. Click a slice to see the lines behind it.')],
 						['ov-pd-team', 'Pending DC value by team', false, '<div id="pd-team-c" class="sd-chart"></div>'],
+						['ov-pd-brand', 'Pending DC value by brand', true, $brandBody('pd', 'Still to be delivered in the period: OC quantity less DC quantity, at the OC price, split by each item’s brand. Click a slice to see the lines behind it.')],
+						['ov-pd-cust', 'Pending DC value by customer', true, $custBody('pd', 'pending DC value')],
 						['ov-pd-lines', 'Pending lines, largest first', false, '<div id="ov-docs-pd"></div>'],
 					]],
 				];
@@ -520,7 +520,7 @@ function sdFoldClose() { echo '</div></section>'; }
 						<tr><td class="sd-left">Unanswered enquiry</td><td class="sd-left">A recorded enquiry with no response up to today. An enquiry answered after the period is not unanswered in it. Enquiries on sales cases that are closed today are shown separately as “Unanswered enquiries on closed cases”.</td><td class="sd-left">Enquiry events in My Sales Activity</td></tr>
 						<tr><td class="sd-left">Delivery challan</td><td class="sd-left">Each DC by its date, first option only, without GST, less any approved exclusion (for example a pass-through order)</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Follow-up</td><td class="sd-left">Follow-ups recorded in My Sales Activity and not voided</td><td class="sd-left">Commercial Performance Report</td></tr>
-						<tr><td class="sd-left">Brand split (PO, DC, invoice)</td><td class="sd-left">Each document’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master, the same rule as quotations. Items with no brand are shown as “Items with no brand”. A document with no item lines is shown as “No item lines to split”.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr><tr><td class="sd-left">Customer</td><td class="sd-left">The sales case’s customer on each document, value totalled per customer. The chart shows the top ten; “Show all customers” lists every customer. The dashed line is the mean and the dotted line the median across all customers.</td><td class="sd-left">Sales case customer</td></tr><tr><td class="sd-left">Pending DC value</td><td class="sd-left">Order lines still waiting for delivery as of today: OC quantity less DC quantity on open sales cases, valued at the OC unit price. The period does not limit it; the team filter does. Brand, customer and team come from the item, sales case and salesperson.</td><td class="sd-left">Pending Orders Dashboard (pending value)</td></tr><tr><td class="sd-left">Mean, median and standard deviation on charts</td><td class="sd-left">Charts of weekly value mark the mean (dashed), the median (dotted) and a shaded band one standard deviation either side of the mean, over every week shown. The same figures appear in each chart’s caption.</td><td class="sd-left">Statistics tab</td></tr><tr><td class="sd-left">Team</td><td class="sd-left">The salesperson’s team in Sales Team Groups today; people in no team or several are “Unassigned”</td><td class="sd-left">Pending Orders Dashboard</td></tr>
+						<tr><td class="sd-left">Brand split (PO, DC, invoice)</td><td class="sd-left">Each document’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master, the same rule as quotations. Items with no brand are shown as “Items with no brand”. A document with no item lines is shown as “No item lines to split”.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr><tr><td class="sd-left">Customer</td><td class="sd-left">The sales case’s customer on each document, value totalled per customer. The chart shows the top ten; “Show all customers” lists every customer. The dashed line is the mean and the dotted line the median across all customers.</td><td class="sd-left">Sales case customer</td></tr><tr><td class="sd-left">Pending DC value</td><td class="sd-left">Order lines still waiting for delivery: OC quantity less DC quantity on open sales cases, valued at the OC unit price. The period applies as on the Pending Orders Dashboard: OC, DC and quotation dates in the period. The team filter also applies. Brand, customer and team come from the item, sales case and salesperson.</td><td class="sd-left">Pending Orders Dashboard (pending value)</td></tr><tr><td class="sd-left">Mean, median and standard deviation on charts</td><td class="sd-left">Charts of weekly value mark the mean (dashed), the median (dotted) and a shaded band one standard deviation either side of the mean, over every week shown. The same figures appear in each chart’s caption.</td><td class="sd-left">Statistics tab</td></tr><tr><td class="sd-left">Team</td><td class="sd-left">The salesperson’s team in Sales Team Groups today; people in no team or several are “Unassigned”</td><td class="sd-left">Pending Orders Dashboard</td></tr>
 					</tbody></table></div>
 				<?php sdFoldClose(); ?>
 			</div>
@@ -666,11 +666,29 @@ function statMarks(st) {
 	if (st.median != null) lines.push({ value: st.median / d, color: '#8a97a5', dashStyle: 'ShortDot', width: 1.5, zIndex: 5, label: { text: 'Median ' + (st.median / d).toFixed(1), align: 'left', style: { fontSize: '10.5px', color: '#6b7a89' } } });
 	return { lines: lines, bands: bands };
 }
-	function lineChart(id, values, color, label, stats) {
+	/** Tooltip for a trend point on a week or month bucket. */
+	function bucketTip(metricLabel, buckets) {
+		return function () {
+			var b = buckets[this.point.index] || {};
+			return '<b>' + esc((b.label || '').replace('*', '')) + '</b> · ' + esc(b.range || '') + ((b.label || '').indexOf('*') >= 0 ? ' (part of the month)' : '') + '<br>' + esc(metricLabel) + ': <b>' + pkrM(this.y * 1e6, 2) + '</b>';
+		};
+	}
+	/** Value per bucket (week or month) for one measure, summed from the rows the way the trend charts plot it. */
+	function bucketSeries(buckets, rows, m) {
+		var out = buckets.map(function () { return 0; });
+		rows.forEach(function (r) {
+			if (metricOf(r) !== m) return;
+			var v = valueOf(r);
+			if (v == null) return;
+			for (var i = 0; i < buckets.length; i++) if (r.date >= buckets[i].from && r.date <= buckets[i].to) { out[i] += v; break; }
+		});
+		return out;
+	}
+	function lineChart(id, values, color, label, stats, buckets) {
 		var marks = statMarks(stats);
 		chart(id, {
-			chart: { type: 'line' }, xAxis: Object.assign({ categories: weekCats() }, XAXIS), yAxis: yAxis({ plotLines: marks.lines, plotBands: marks.bands }),
-			tooltip: { useHTML: true, formatter: weekTip(label) },
+			chart: { type: 'line' }, xAxis: Object.assign({ categories: buckets ? buckets.map(function (b) { return b.label; }) : weekCats() }, XAXIS), yAxis: yAxis({ plotLines: marks.lines, plotBands: marks.bands }),
+			tooltip: { useHTML: true, formatter: buckets ? bucketTip(label, buckets) : weekTip(label) },
 			plotOptions: { series: { color: color, lineWidth: 3, marker: { radius: 5, symbol: 'circle' }, dataLabels: { enabled: true, format: '{y:.1f}', style: { color: color, fontWeight: '700', fontSize: '11px', textOutline: '2px #fff' } } } },
 			series: [{ name: label, data: values.map(function (v) { return Math.round(v / 1e4) / 100; }) }]
 		});
@@ -688,6 +706,8 @@ function statMarks(st) {
 	}
 	/** A ranking drawn as horizontal bars, first category at the top. onPick(index) runs when a bar is clicked. */
 	function rankChart(id, cats, values, colors, label, stats, onPick) {
+		// The chart is drawn taller than the default chart box: size the box to match so the text and buttons below sit under it.
+		var host = el(id); if (host) host.style.height = Math.max(200, 34 * cats.length + 60) + 'px';
 		var marks = statMarks(stats);
 		chart(id, {
 			chart: { type: 'bar', height: Math.max(200, 34 * cats.length + 60) },
@@ -795,12 +815,12 @@ function statMarks(st) {
 		return rows.filter(function (r) { return metricOf(r) === m; })
 			.sort(function (a, b) { return (valueOf(b) || 0) - (valueOf(a) || 0) || b.date.localeCompare(a.date); });
 	}
-function trendSum(wm, m) {
-	var vals = series(wm, m), best = -1, bi = -1;
+function trendSum(vals, buckets) {
+	var best = -1, bi = -1;
 	vals.forEach(function (v, i) { if (v > best) { best = v; bi = i; } });
 	if (bi < 0 || best <= 0) return 'No value in this period';
 	var st = statsOf(vals);
-	return '<strong>Mean ' + pkrM(st.mean) + '</strong> · median ' + pkrM(st.median) + ' · std dev ' + pkrM(st.sd) + ' · best ' + esc(WEEKS[bi].label) + ' ' + pkrM(best);
+	return '<strong>Mean ' + pkrM(st.mean) + '</strong> · median ' + pkrM(st.median) + ' · std dev ' + pkrM(st.sd) + ' · best ' + esc(buckets[bi].label.replace('*', '')) + ' ' + pkrM(best);
 }
 	function tile(o, tot, sub) {
 		return '<button type="button" class="sd-tile" data-metric="' + o.m + '" aria-controls="ov-panel-' + o.m + '" aria-expanded="false" style="--c:' + o.color + '" title="' + esc(o.label + ': ' + pkrM(tot[o.m].v, 3) + ' · ' + periodText()) + '">' +
@@ -840,12 +860,12 @@ function trendSum(wm, m) {
 	}
 	
 	/* Brand split and customer ranking for each measure (see Methods). A document's value is shared out by the
-	   brands of its item lines, so the brands add up to the figure on its tile. Pending DC is a figure as of
-	   today: its lines come from the Pending Orders rule and are not limited by the period. */
+	   brands of its item lines, so the brands add up to the figure on its tile. Pending DC follows the
+	   Pending Orders rule and the dashboard's period. */
 	var BRAND_NONE = '0', BRAND_QUICK = 'quick', BRAND_UNSPLIT = 'unsplit';
 	var BRAND_TITLE = { q: 'Quotation value', po: 'PO value', dc: 'DC value', inv: 'Invoiced value', pd: 'Pending DC value' };
 	var BRAND_SUFFIX = { q: 'quoted with stock items', po: 'PO value', dc: 'DC value', inv: 'invoiced', pd: 'pending DC' };
-	var PEND = [], CUSTOMERS = {};
+	var PEND = [], CUSTOMERS = {}, BRANDS = {};
 	var PEND_COLUMNS = ['Sales case', 'Customer', 'Brand', 'Item', 'Description', 'Qty pending', 'Value (PKR)', 'Salesperson', 'Team', 'PO date', 'Age (days)'];
 	var PEND_NUMERIC = [5, 6, 10];
 
@@ -915,6 +935,7 @@ function trendSum(wm, m) {
 			.map(function (k) { return { name: brandName(m, k), key: k, y: sums[k] }; })
 			.sort(function (a, b) { return b.y - a.y; });
 		var total = named.reduce(function (s, d) { return s + d.y; }, 0);
+		BRANDS[m] = { named: named, total: total };
 		var quick = bs.parts[BRAND_QUICK] || [], quickV = sums[BRAND_QUICK] || 0;
 		var qk = el('brand-quick-' + m);
 		if (qk) {
@@ -965,7 +986,7 @@ function trendSum(wm, m) {
 	function customerDrawer(m, g) {
 		if (!window.UIKit) return;
 		if (m === 'pd') {
-			UIKit.drawer({ title: g.name, subtitle: 'Pending DC lines · as of ' + dm(D.period.today), total: pkrM(g.v, 2), columns: PEND_COLUMNS, numeric: PEND_NUMERIC, rows: g.items.map(pendRow), empty: 'No pending lines.' });
+			UIKit.drawer({ title: g.name, subtitle: 'Pending DC lines · ' + periodText(), total: pkrM(g.v, 2), columns: PEND_COLUMNS, numeric: PEND_NUMERIC, rows: g.items.map(pendRow), empty: 'No pending lines.' });
 			return;
 		}
 		var o = ovOf(m), rows = [];
@@ -978,16 +999,24 @@ function trendSum(wm, m) {
 		rows.sort(function (a, b) { return b[3] - a[3]; });
 		UIKit.drawer({ title: g.name, subtitle: BRAND_TITLE[m] + ' · ' + periodText(), total: pkrM(g.v, 2), columns: ['Date', o.doc, 'Brand', 'Brand value (PKR)', 'Document value (PKR)', 'Sales case', 'Salesperson', 'Team'], numeric: [3, 4], rows: rows, empty: 'No documents.' });
 	}
+		/** Every brand of a measure in the period, largest first (the "Show all brands" list). */
+	function brandsAll(m) {
+		if (!window.UIKit) return;
+		var b = BRANDS[m] || { named: [], total: 0 }, total = b.total;
+		UIKit.drawer({ title: BRAND_TITLE[m].replace(/ value$/, '') + ' by brand', subtitle: periodText(),
+			total: pkrM(total, 2), columns: ['Brand', 'Value (PKR)', 'Share'], numeric: [1, 2],
+			rows: b.named.map(function (d) { return [d.name, Math.round(d.y * 100) / 100, pct(d.y / total)]; }), empty: 'No brands for the teams selected in this period.' });
+	}
 	/** Every customer of a measure, with its totals (the "Show all customers" button). */
 	function customersAll(m) {
 		if (!window.UIKit) return;
 		var groups = CUSTOMERS[m] || [], total = groups.reduce(function (s, g) { return s + g.v; }, 0), pend = m === 'pd';
-		UIKit.drawer({ title: (pend ? 'Pending DC' : BRAND_TITLE[m].replace(/ value$/, '')) + ' by customer', subtitle: pend ? 'As of ' + dm(D.period.today) : periodText(),
+		UIKit.drawer({ title: (pend ? 'Pending DC' : BRAND_TITLE[m].replace(/ value$/, '')) + ' by customer', subtitle: periodText(),
 			total: pkrM(total, 2), columns: ['Customer', pend ? 'Lines' : 'Documents', 'Value (PKR)', 'Share'], numeric: [1, 2],
 			rows: groups.map(function (g) { return [g.name, g.n, Math.round(g.v * 100) / 100, pct(g.v / total)]; }), empty: 'No customers for the teams selected.' });
 	}
 
-	/* Pending DC value: order lines still waiting for delivery today, for the teams shown. */
+	/* Pending DC value: order lines still waiting for delivery in the period, for the teams shown. */
 	function pendingVisible() { return PEND.filter(function (p) { return !S.off[p.team]; }); }
 	function pendRow(p) {
 		return [{ html: caseLink(p.case) || '—' }, p.customer || '—', p.brand, p.stock, p.desc, p.qty, Math.round(p.value * 100) / 100, p.person, p.team, p.poDate ? dm(p.poDate) + ' ' + p.poDate.substr(0, 4) : '—', p.age == null ? '' : p.age];
@@ -997,22 +1026,21 @@ function trendSum(wm, m) {
 		if (!window.UIKit) return;
 		var list = pendingVisible().slice().sort(function (a, b) { return b.value - a.value; });
 		var total = list.reduce(function (s, p) { return s + (p.value || 0); }, 0);
-		UIKit.drawer({ title: 'Pending DC lines', subtitle: 'As of ' + dm(D.period.today) + ' ' + D.period.today.substr(0, 4), total: pkrM(total, 2),
+		UIKit.drawer({ title: 'Pending DC lines', subtitle: periodText(), total: pkrM(total, 2),
 			columns: PEND_COLUMNS, numeric: PEND_NUMERIC, rows: list.map(pendRow), empty: 'No pending lines for the teams selected.' });
 	}
 	function renderPending() {
 		var pend = pendingVisible(), total = 0, cases = {};
 		pend.forEach(function (p) { total += p.value || 0; cases[p.case] = true; });
-		var asOf = D.period.today;
-		el('ov-sub-pd').innerHTML = '<strong>' + pkrM(total) + '</strong> · ' + plural(pend.length, 'pending line') + ' · ' + plural(Object.keys(cases).length, 'sales case') + ' · as of ' + dm(asOf) + ' ' + asOf.substr(0, 4);
+		el('ov-sub-pd').innerHTML = '<strong>' + pkrM(total) + '</strong> · ' + plural(pend.length, 'pending line') + ' · ' + plural(Object.keys(cases).length, 'sales case') + ' · ' + periodText();
 
 		renderCustomers('pd', groupRows(pend, function (p) { return p.customer || '(no customer)'; }, function (p) { return p.value; }), C.focus);
 
 		var bg = groupRows(pend, function (p) { return p.brand || 'No brand'; }, function (p) { return p.value; });
 		foldSum('ov-pd-brand', bg.length && total ? '<strong>' + num(bg.length) + '</strong> brand' + (bg.length === 1 ? '' : 's') + ' · top: ' + esc(bg[0].name) + ' ' + pct(bg[0].v / total) + ' of ' + pkrM(total) : 'Nothing pending');
-		drawSliceDonut('brand-pd', 'Pending DC value by brand · as of ' + dm(asOf), bg.filter(function (g) { return g.v > 0; }).map(function (g) { return { name: g.name, key: g.name, y: g.v }; }),
+		drawSliceDonut('brand-pd', 'Pending DC value by brand · ' + periodText(), bg.filter(function (g) { return g.v > 0; }).map(function (g) { return { name: g.name, key: g.name, y: g.v }; }),
 			'Nothing is pending for the teams selected.', {
-				title: 'Pending DC lines by brand', subtitle: 'As of ' + dm(asOf), columns: PEND_COLUMNS, numeric: PEND_NUMERIC,
+				title: 'Pending DC lines by brand', subtitle: periodText(), columns: PEND_COLUMNS, numeric: PEND_NUMERIC,
 				rowsFor: function (keys) { return pend.filter(function (p) { return keys.indexOf(p.brand || 'No brand') >= 0; }).sort(function (a, b) { return b.value - a.value; }).map(pendRow); }
 			});
 
@@ -1099,6 +1127,7 @@ function showPanel() {
 	}
 
 	/* Quotation value by team: the same quotations and values as the Quotation figure, stacked by team. */
+	function grainValue() { return el('sr-grain') ? el('sr-grain').value : 'week'; }
 	function bucketsFor(grain) {
 		if (grain === 'month') return monthsOf().map(function (m) { return { label: m.name.replace(/ \d+$/, '') + (m.whole ? '' : '*'), from: m.from, to: m.to, range: dm(m.from) + '–' + dm(m.to) }; });
 		return WEEKS.map(function (w) {
@@ -1106,7 +1135,7 @@ function showPanel() {
 		});
 	}
 	function renderQuoteTeams(rows) {
-		var grain = el('sr-grain') ? el('sr-grain').value : 'week';
+		var grain = grainValue();
 		var buckets = bucketsFor(grain), teams = shownTeams(), sums = {};
 		teams.forEach(function (t) { sums[t] = buckets.map(function () { return 0; }); });
 		var quotes = rows.filter(function (r) { return metricOf(r) === 'q' && valueOf(r) != null && sums[r.team]; });
@@ -1143,16 +1172,19 @@ function showPanel() {
 			po: plural(tot.po.n, 'purchase order') + ' received',
 			dc: plural(tot.dc.n, 'delivery challan') + (excludedTotal('dc') ? ' · approved exclusions applied' : ''),
 			inv: plural(tot.inv.n, 'invoice') + ' posted',
-			pd: plural(pend.length, 'pending line') + ' · as of ' + dm(D.period.today)
+			pd: plural(pend.length, 'pending line') + ' · ' + periodText()
 		};
 		var PD = { m: 'pd', label: 'Pending DC value', color: C.focus };
 		el('ov-tiles').innerHTML = OV.map(function (o) { return tile(o, tot, subs[o.m]); }).join('') + tile(PD, tot, subs.pd);
+		var grainB = bucketsFor(grainValue());
 		var tm = byTeam(rows);
 		OV.forEach(function (o) {
-			var vals = series(wm, o.m);
+			var vals = bucketSeries(grainB, rows, o.m);
 			el('ov-sub-' + o.m).innerHTML = '<strong>' + pkrM(tot[o.m].v) + '</strong> · ' + subs[o.m] + ' · ' + esc(periodText());
-			lineChart('ov-c-' + o.m, vals, o.color, o.label, statsOf(vals));
-			foldSum('ov-' + o.m + '-trend', trendSum(wm, o.m));
+			lineChart('ov-c-' + o.m, vals, o.color, o.label, statsOf(vals), grainB);
+			foldSum('ov-' + o.m + '-trend', trendSum(vals, grainB));
+				var trendTitle = document.querySelector('[data-uk-fold="ov-' + o.m + '-trend"] .uk-fold-title');
+				if (trendTitle) trendTitle.textContent = o.label + ' by ' + (grainValue() === 'month' ? 'month' : 'week');
 			renderDocs(o, rows);
 			renderBrandSplit(o.m, rows);
 			renderCustomers(o.m, customerGroups(o.m, rows), o.color);
@@ -1758,7 +1790,7 @@ function showPanel() {
 	})();
 
 	el('ov-enq-open').addEventListener('click', function () { if (window.UIKit) showTrendDetail(el('sr-enquiries'), 'enquiries'); });
-	if (el('sr-grain')) el('sr-grain').addEventListener('change', function () { if (D) renderQuoteTeams(visible()); });
+	if (el('sr-grain')) el('sr-grain').addEventListener('change', function () { if (D) renderOverview(visible(), byWeek(visible())); });
 	el('ov-tiles').addEventListener('click', function (e) {
 		var b = e.target.closest('.sd-tile'); if (!b) return;
 		var m = b.getAttribute('data-metric');
@@ -1766,6 +1798,8 @@ function showPanel() {
 		showPanel(); syncUrl();
 	});
 	Array.prototype.forEach.call(document.querySelectorAll('.sd-ov-panel'), function (panel) {
+		// Opening or closing a section changes its height: redraw the charts inside so they do not overlap.
+		panel.addEventListener('click', function (e) { if (e.target.closest('.uk-fold-head')) setTimeout(function () { reflowWithin(panel); }, 250); });
 		panel.addEventListener('click', function (e) {
 			if (e.target.closest('[data-close]')) {
 				var m = S.ov; S.ov = ''; showPanel(); syncUrl();
@@ -1774,6 +1808,8 @@ function showPanel() {
 			}
 			var ca = e.target.closest('[data-cust-all]');
 				if (ca && window.UIKit) customersAll(ca.getAttribute('data-cust-all'));
+				var ba = e.target.closest('[data-brand-all]');
+				if (ba && window.UIKit) brandsAll(ba.getAttribute('data-brand-all'));
 				var b = e.target.closest('[data-docs]');
 			if (b && window.UIKit) openDocs(b.getAttribute('data-docs'));
 			if (e.target.closest('[data-quick]') && window.UIKit) {
