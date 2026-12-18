@@ -167,7 +167,7 @@ function computeDashboard($db, $isAdmin, $smanName, $smanCode, $smWhere, $resolu
 	// Invoiced-value formula + join (matches dashboard/new_widgets/salesTargetYearly.php).
 	// The custbranch/salesman joins are only added when a salesman filter is active —
 	// for the common "Overall Sales" view we skip them, cutting 2 joins off every scan.
-	$INV_VALUE = "SUM((((invoicedetails.unitprice / 100) * ((1 - invoicedetails.discountpercent) * 100)) * invoicedetails.quantity) * invoiceoptions.quantity)";
+	$INV_VALUE = "SUM(CASE WHEN invoice.gst LIKE '%inclusive%' AND invoice.services = 1 THEN " . "((((invoicedetails.unitprice / 100) * ((1 - invoicedetails.discountpercent) * 100)) * invoicedetails.quantity) * invoiceoptions.quantity) / 1.16 WHEN invoice.gst LIKE '%inclusive%' THEN ((((invoicedetails.unitprice / 100) * ((1 - invoicedetails.discountpercent) * 100)) * invoicedetails.quantity) * invoiceoptions.quantity) / 1.17 ELSE ((((invoicedetails.unitprice / 100) * ((1 - invoicedetails.discountpercent) * 100)) * invoicedetails.quantity) * invoiceoptions.quantity) END)";
 	$INV_FROM  = "FROM invoice
 		INNER JOIN invoiceoptions ON invoice.invoiceno = invoiceoptions.invoiceno
 		INNER JOIN invoicedetails ON (invoice.invoiceno = invoicedetails.invoiceno
@@ -208,8 +208,11 @@ function computeDashboard($db, $isAdmin, $smanName, $smanCode, $smWhere, $resolu
 	$monthDC = array_fill_keys(array_keys($months), 0.0);
 	$groupedDCs = sxGroupedDcNumbers($db) ?: [];
 	foreach (rowsQ($db, "SELECT d.orderno dcno, MIN(d.orddate) orddate,
-			SUM(dcdetails.unitprice * (1 - dcdetails.discountpercent) * dcdetails.quantity * dcoptions.quantity) v
-			FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM dcs
+			CASE WHEN MIN(d.gst) LIKE '%inclusive%'
+				THEN SUM(dcdetails.unitprice * (1 - dcdetails.discountpercent) * dcdetails.quantity * dcoptions.quantity) * 0.83
+				ELSE SUM(dcdetails.unitprice * (1 - dcdetails.discountpercent) * dcdetails.quantity * dcoptions.quantity)
+			END v
+			FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate, MIN(gst) gst FROM dcs
 				WHERE courierslipdate = '0000-00-00 00:00:00' AND invoicedate = '0000-00-00 00:00:00'
 				AND grbdate = '0000-00-00 00:00:00' AND invoicegroupid IS NULL GROUP BY orderno) d
 			INNER JOIN dcdetails ON dcdetails.orderno = d.orderno
@@ -405,7 +408,7 @@ if (isset($_GET['data'])) {
 	header('Content-Type: application/json; charset=utf-8');
 
 	// v2: payloads cached before the PO and pending-DC definition change must not be served.
-	$cacheKey = 'salesMainDash-v4-' . $selType . '-' . $resolution . '-' . $range;
+	$cacheKey = 'salesMainDash-v6-' . $selType . '-' . $resolution . '-' . $range;
 	$noCache  = isset($_GET['nocache']);
 
 	if (!$noCache) {

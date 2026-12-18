@@ -862,7 +862,7 @@ function trendSum(vals, buckets) {
 	
 	/* Brand split and customer ranking for each measure (see Methods). A document's value is shared out by the
 	   brands of its item lines, so the brands add up to the figure on its tile. Pending DC follows the
-	   Pending Orders rule and the dashboard's period. */
+	   Pending DC List rule (DC lines not yet invoiced, couriered, returned or grouped) and the dashboard's period. */
 	var BRAND_NONE = '0', BRAND_QUICK = 'quick', BRAND_UNSPLIT = 'unsplit';
 	var BRAND_TITLE = { q: 'Quotation value', po: 'PO value', dc: 'DC value', inv: 'Invoiced value', pd: 'Pending DC value' };
 	var BRAND_SUFFIX = { q: 'quoted with stock items', po: 'PO value', dc: 'DC value', inv: 'invoiced', pd: 'pending DC' };
@@ -1040,7 +1040,7 @@ function trendSum(vals, buckets) {
 			rows: groups.map(function (g) { return [g.name, g.n, Math.round(g.v * 100) / 100, pct(g.v / total)]; }), empty: 'No customers for the teams selected.' });
 	}
 
-	/* Pending DC value: order lines still waiting for delivery in the period, for the teams shown. */
+	/* Pending DC value: DC lines still waiting for invoice, dispatch or GRB in the period, for the teams shown (Pending DC List rule). */
 	function pendingVisible() { return PEND.filter(function (p) { return !S.off[p.team]; }); }
 	function pendRow(p) {
 		return [{ html: caseLink(p.case) || '—' }, p.customer || '—', p.brand, p.stock, p.desc, p.qty, Math.round(p.value * 100) / 100, p.person, p.team, p.poDate ? dm(p.poDate) + ' ' + p.poDate.substr(0, 4) : '—', p.age == null ? '' : p.age];

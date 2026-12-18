@@ -62,7 +62,7 @@ if (isset($_GET['data']) || $isDrilldown) {
 		salesReportSendDrilldown($db, $_GET, $P['start'], $P['end'], $teamMap, $team, $S, $teamErrors);
 		exit;
 	}
-	$cacheKey = 'salesExec-v5-' . md5(serialize([$P, $person, $team, $teamMap, salesReportToday()]));
+	$cacheKey = 'salesExec-v6-' . md5(serialize([$P, $person, $team, $teamMap, salesReportToday()]));
 	if (!isset($_GET['nocache'])) {
 		$hit = @mysqli_query($db, "SELECT value FROM `" . sxCacheTable($db) . "` WHERE unique_key = '" . sxEsc($db, $cacheKey) . "'
 			AND refreshed_at > DATE_SUB(NOW(), INTERVAL " . SX_CACHE_MINUTES . " MINUTE) LIMIT 1");

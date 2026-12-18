@@ -242,7 +242,7 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 			// Posted, unreversed invoices by invoice date (the Executive rule), amount without GST, credited to the
 			// sales case's salesperson like every other figure here; the customer branch's salesperson only when
 			// an invoice has no sales case.
-			$invSql = "SELECT DATE(i.invoicesdate) d, COALESCE(NULLIF(TRIM(sc.salesman), ''), sm.salesmanname) sp, i.invoiceno k, i.salescaseref c, SUM(dt.ovamount) v
+			$invSql = "SELECT DATE(i.invoicesdate) d, COALESCE(NULLIF(TRIM(sc.salesman), ''), sm.salesmanname) sp, i.invoiceno k, i.salescaseref c, SUM(dt.ovamount / (CASE WHEN i.gst LIKE '%inclusive%' OR i.gst LIKE '%exclusive%' THEN (CASE WHEN i.services = 1 THEN 1.16 ELSE 1.17 END) ELSE 1 END)) v
 				FROM " . salesReportPostedInvoiceHeaders($f, $t, true) . " i
 				INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = i.invoiceno AND dt.reversed = 0
 				LEFT JOIN salescase sc ON sc.salescaseref = i.salescaseref
@@ -348,18 +348,49 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 }
 
 /**
- * Pending DC value: order lines still waiting for delivery, by the Pending Orders Dashboard's rule
- * (open sales cases, OC quantity less DC quantity, valued at the OC price), so the two agree line for line.
- * The dashboard's period applies, as on the classic pending report (poCompute): OC, DC and quotation dates
- * in the period. Rows, in this order:
- * [case, customer, brand, team, salesperson, stockid, description, pending qty, value, PO date, age in days].
+ * Pending DC value, by the Pending DC List report (v2/pendingDCs.php): DCs not couriered, not invoiced, not
+ * returned (GRB), not in an invoice group and not listed in a DC group, first option only, dated in the period
+ * (DC date). A GST-inclusive DC is taken at 0.83 of its line total, as on that report. One row per DC line:
+ * [case, customer, brand, team, salesperson, stockid, description, qty, value, PO date, age in days].
  */
 function sdPendingDc($db, $from, $to, array &$errors) {
-	$pending = poCompute($db, false, $from, $to);
-	foreach ($pending['errors'] as $e) $errors[] = $e;
+	$teamMap = poTeamMap($db, $errors);
+	$grouped = sxGroupedDcNumbers($db) ?: [];
+	$when = poDateCond($db, 'd.orddate', $from, $to);
+	$today = new DateTime(date('Y-m-d'));
+	$lines = poRows($db, "SELECT d.orderno, d.salescaseref, d.gst, dd.stkcode,
+			sm.description, m.manufacturers_name brand, deb.name customer, sc.salesman, sc.podate,
+			dd.quantity * dop.quantity qty,
+			dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity value
+		FROM dcdetails dd
+		INNER JOIN dcoptions dop ON dop.orderno = dd.orderno AND dop.lineno = dd.orderlineno
+		INNER JOIN dcs d ON d.orderno = dd.orderno
+		LEFT JOIN salescase sc ON sc.salescaseref = d.salescaseref
+		LEFT JOIN debtorsmaster deb ON deb.debtorno = sc.debtorno
+		LEFT JOIN stockmaster sm ON sm.stockid = dd.stkcode
+		LEFT JOIN manufacturers m ON m.manufacturers_id = sm.brand
+		WHERE dd.lineoptionno = 0 AND dop.optionno = 0
+		AND d.courierslipdate = '0000-00-00 00:00:00' AND d.invoicedate = '0000-00-00 00:00:00'
+		AND d.grbdate = '0000-00-00 00:00:00' AND d.invoicegroupid IS NULL
+		$when", 'Pending DC lines', $errors);
 	$rows = [];
-	foreach ($pending['rows'] as $r) {
-		$rows[] = [$r[0], $r[7], $r[3], $r[10], $r[9], $r[4], $r[6], $r[14], $r[16], $r[1], $r[2]];
+	foreach ($lines as $r) {
+		if (isset($grouped[(string)$r['orderno']])) continue;
+		$sm = trim((string)$r['salesman']);
+		list($team) = poTeamFor($teamMap, $sm);
+		$age = null;
+		if (!empty($r['podate']) && $r['podate'] !== '0000-00-00') {
+			$age = (int)(new DateTime($r['podate']))->diff($today)->format('%r%a');
+		}
+		$value = (float)$r['value'];
+		if (stripos((string)$r['gst'], 'inclusive') !== false) $value *= 0.83;
+		$rows[] = [
+			$r['salescaseref'], (string)$r['customer'],
+			($r['brand'] === null || $r['brand'] === '') ? 'No brand' : $r['brand'],
+			$team, $sm === '' ? '(none)' : $sm,
+			(string)$r['stkcode'], (string)$r['description'],
+			(float)$r['qty'], round($value, 2), $r['podate'] ?: null, $age,
+		];
 	}
 	return ['rows' => $rows, 'asOf' => date('Y-m-d'), 'from' => $from, 'to' => $to];
 }
