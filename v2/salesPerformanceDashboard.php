@@ -363,7 +363,8 @@ function sdFoldClose() { echo '</div></section>'; }
 						<div class="sd-ov-tools"></div>
 						<button type="button" class="sd-ov-close" data-close aria-label="Close <?php echo strtolower($panel[0]); ?> details" title="Close">&times;</button>
 					</header>
-					<?php foreach ($panel[2] as $fold) { sdFoldOpen($fold[0], $fold[1], $fold[2]); echo $fold[3]; sdFoldClose(); } ?>
+					<?php if ($m === 'po') { ?><div class="sd-po-teams"><span class="sd-filter-label">Teams (click to include or leave out)</span><div class="sd-teams" id="po-teams"></div></div><?php }
+					foreach ($panel[2] as $fold) { sdFoldOpen($fold[0], $fold[1], $fold[2]); echo $fold[3]; sdFoldClose(); } ?>
 				</section>
 				<?php } ?>
 				<div id="sd-sr-src" hidden><?php include __DIR__ . '/includes/salesReportCharts.php'; ?></div>
@@ -1177,6 +1178,7 @@ function showPanel() {
 		var PD = { m: 'pd', label: 'Pending DC value', color: C.focus };
 		el('ov-tiles').innerHTML = OV.map(function (o) { return tile(o, tot, subs[o.m]); }).join('') + tile(PD, tot, subs.pd);
 		var grainB = bucketsFor(grainValue());
+		if (el('po-teams')) el('po-teams').innerHTML = teamChipsHtml();
 		var tm = byTeam(rows);
 		OV.forEach(function (o) {
 			var vals = bucketSeries(grainB, rows, o.m);
@@ -1593,7 +1595,9 @@ function showPanel() {
 
 	/* ------------------------------------------------------------ orchestration */
 	function renderTeamChips() {
-		el('f-teams').innerHTML = TEAMS.map(function (t) {
+		el('f-teams').innerHTML = teamChipsHtml();
+		}
+		function teamChipsHtml() { return TEAMS.map(function (t) {
 			return '<button type="button" class="sd-team-chip" data-team="' + esc(t) + '" aria-pressed="' + (!S.off[t]) + '" title="' + (S.off[t] ? 'Include ' : 'Leave out ') + esc(t) + '"><span class="sd-dot" style="background:' + TEAM_COLOR[t] + '"></span>' + esc(t) + '</button>';
 		}).join('');
 	}
@@ -1825,7 +1829,15 @@ function showPanel() {
 		S.off[t] = !S.off[t];
 		render();
 	});
-	el('f-basis').addEventListener('change', function () { S.basis = this.value; render(); });
+	// The Purchase orders panel has its own copy of the team chips; they set the same selection as the filter card.
+		el('po-teams').addEventListener('click', function (e) {
+			var b = e.target.closest('.sd-team-chip'); if (!b) return;
+			var t = b.getAttribute('data-team');
+			if (!S.off[t] && shownTeams().length === 1) return; // keep at least one team
+			S.off[t] = !S.off[t];
+			render();
+		});
+		el('f-basis').addEventListener('change', function () { S.basis = this.value; render(); });
 	el('f-rev').addEventListener('change', function () { S.rev = this.value === '1'; render(); });
 	el('tt-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-team]'); if (!b) return; S.team = b.getAttribute('data-team'); render(); });
 	el('wd-pills').addEventListener('click', function (e) { var b = e.target.closest('[data-wd]'); if (!b) return; S.wdMetric = b.getAttribute('data-wd'); render(); });
