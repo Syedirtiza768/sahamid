@@ -27,6 +27,8 @@
 	}
 
 	if(isset($_GET['json'])){
+		// Nothing below changes the session, so release it: this user's other pages need not wait for this one.
+		session_write_close();
 		$SQL = "SELECT  debtorsmaster.debtorno,
 						debtorsmaster.name,
 						debtorsmaster.dba,
@@ -78,52 +80,46 @@
         $res = mysqli_query($db, $SQL);
         $response = [];
         $today = time();
-        
-        while($row = mysqli_fetch_assoc($res)){
-        	$debtorno = $row['debtorno'];
-        	$branchcode = $row['branchcode'];
-    		$transno=$row['invoiceno'];
 
+        $rows = [];
+        $wantedDcs = [];
+        while($row = mysqli_fetch_assoc($res)){
+            $rows[] = $row;
+            foreach (explode(',',$row['dcnos']) as $dcno) {
+                if($dcno != '') $wantedDcs[$dcno] = strlen($dcno);
+            }
+        }
+
+        // Scanned invoices of each DC (Invoice_<DC number>*.pdf). The folder is very large, so it is read once
+        // for all DCs, not once per DC.
+        $invoiceFiles = [];
+        $filePrefix = '../' . $_SESSION['part_pics_dir'] . '/Invoice_';
+        $longestDc = $wantedDcs ? max($wantedDcs) : 0;
+        foreach ($wantedDcs ? (glob($filePrefix . '*.pdf') ?: []) : [] as $invoiceFile) {
+            $name = substr($invoiceFile, strlen($filePrefix), -4);
+            for ($length = min($longestDc, strlen($name)); $length > 0; $length--) {
+                $dcno = substr($name, 0, $length);
+                if(isset($wantedDcs[$dcno])) $invoiceFiles[$dcno][] = $invoiceFile;
+            }
+        }
+
+        // Unallocated receipts of every customer, read once.
+        $unallocated = [];
+        $res = mysqli_query($db, "SELECT debtorsmaster.debtorno, ROUND(ABS(SUM(ovamount - alloc))) as unallocated
+            FROM debtortrans INNER JOIN debtorsmaster ON debtorsmaster.debtorno = debtortrans.debtorno
+            WHERE debtortrans.settled=0 AND debtortrans.type=12 GROUP BY debtorsmaster.debtorno");
+        while($row = mysqli_fetch_assoc($res)) $unallocated[$row['debtorno']] = $row['unallocated'];
+
+        foreach($rows as $row){
         	$invoiceDate = strtotime($row['invoicesdate']);
         	$row['age'] = floor( ($today-$invoiceDate) / (60 * 60 * 24));
-            $dcnos=[];
-            $dcnos=explode(',',$row['dcnos']);
-
-            $row['invoicelinks'].= '';
-            $invoiceFiles=[];
-            foreach ($dcnos as $dcno) {
-                if($dcno != '')
-                {
-                    //echo '../' . $_SESSION['part_pics_dir'] . '/Invoice_' . $dcno . "*";
-                    $invoiceFiles = glob('../' . $_SESSION['part_pics_dir'] . '/Invoice_' . $dcno . "*.pdf");
-                    //print_r($invoiceFiles);
-                    $index = 0;
-                    foreach ($invoiceFiles as $invoiceFile) {
-                        $index++;
-
-                        $InvoiceFilePath = explode("../", $invoiceFile)[1];
-                        $row['invoicelinks'].='<br /><a id="viewenquiry" style="width: available;" class="btn btn-warning" href = "' . $RootPath . '/' . $invoiceFile . '" target = "_blank" >' .  $row['shopinvoiceno'] . '</a>';
-
-                    }
+            $row['invoicelinks'] = '';
+            foreach (explode(',',$row['dcnos']) as $dcno) {
+                foreach ($invoiceFiles[$dcno] ?? [] as $invoiceFile) {
+                    $row['invoicelinks'].='<br /><a id="viewenquiry" style="width: available;" class="btn btn-warning" href = "' . $RootPath . '/' . $invoiceFile . '" target = "_blank" >' .  $row['shopinvoiceno'] . '</a>';
                 }
             }
-
-
-            $SQL = "SELECT ROUND(ABS(SUM(ovamount - alloc))) as unallocated FROM debtortrans WHERE settled=0 AND debtorno='$debtorno'
-        	AND type='12'";
-
-
-        	$row['unallocated'] = mysqli_fetch_assoc(mysqli_query($db, $SQL))['unallocated'];
-        
-
-
-      /*  	
-        	$SQL = "SELECT salesman.salesmanname as salesperson
-					FROM custbranch
-					INNER JOIN salesman ON salesman.salesmancode = custbranch.salesman
-					WHERE custbranch.branchcode = '$branchcode'";
-        	$row['salesperson'] = mysqli_fetch_assoc(mysqli_query($db, $SQL))['salesperson'];
-		*/
+            $row['unallocated'] = $unallocated[$row['debtorno']] ?? null;
         	$response[] = $row;
         }
 
