@@ -6,13 +6,13 @@ require_once __DIR__ . '/salesReportInvoiceSource.php';
  * Every figure is read straight from ERP documents for the chosen dates. Where the
  * ERP already has a report for a figure, the same rule is used so the numbers agree:
  *
- *   Invoiced ............. SalesPerson Monthly Invoices  (debtortrans type 10 amount)
+ *   Invoiced ............. SalesPerson Monthly Invoices  (debtortrans type 10 amount, without GST)
  *   CRV / CSV ............ SalesPerson Monthly CRV       (debtortrans type 750 amount)
  *   Pending DC ........... Pending DC List               (DC not invoiced, grouped, couriered or GRB'd)
  *   Outstanding .......... Outstanding Invoices          (open type-10 balance less GST/WHT withheld)
- *   Quotation, OC, DC .... Sales Data Analysis           (latest quotation, first option only)
+ *   Quotation, OC, DC .... Sales Data Analysis           (latest quotation, first option only; DC and pending DC without GST)
  *   PO received .......... My Sales Activity             (PO file on the case, else a recorded PO receipt)
- *   Invoice line value ... Sales Main Dashboard          (unitprice x (1 - discount) x qty x option qty)
+ *   Invoice line value ... Sales Main Dashboard          (unitprice x (1 - discount) x qty x option qty, without GST)
  *
  * Join safety: customer branches are keyed by (branchcode, debtorno), so both are matched.
  * ocs, dcs and invoice can repeat an order or invoice number, so each is reduced to one
@@ -149,13 +149,14 @@ function sxCompute($db, $P, $S, $teamScope = null) {
 
 	// One row per invoice number, dated in the period, not returned or in progress, and with a
 	// posting (debtortrans type 10) that has not been reversed. Both invoice measures use this set,
-	// so posted amount and line value cover the same invoices and differ only by tax.
+	// so posted amount and line value cover the same invoices. Both are taken without GST.
 	$INV = salesReportPostedInvoiceHeaders($s, $e);
 	$OCS = "(SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM ocs GROUP BY orderno)";
-	$DCS = "(SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM dcs GROUP BY orderno)";
-	$DC_LINE  = "dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity";
+	$DC_GST = "MIN(" . salesReportDcGstDivisor('dcs') . ") gst_divisor";
+	$DCS = "(SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate, $DC_GST FROM dcs GROUP BY orderno)";
+	$DC_LINE  = "dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity / d.gst_divisor"; // without GST
 	$OC_LINE  = "od.unitprice * (1 - od.discountpercent) * od.quantity * oo.quantity";
-	$INV_LINE = "CASE WHEN i.gst LIKE '%inclusive%' AND i.services = 1 THEN (idt.unitprice * (1 - idt.discountpercent) * idt.quantity * io.quantity) / 1.16 WHEN i.gst LIKE '%inclusive%' THEN (idt.unitprice * (1 - idt.discountpercent) * idt.quantity * io.quantity) / 1.17 ELSE (idt.unitprice * (1 - idt.discountpercent) * idt.quantity * io.quantity) END";
+	$INV_LINE = "idt.unitprice * (1 - idt.discountpercent) * idt.quantity * io.quantity / " . salesReportGstDivisor('i.gst', 'i.services', 'i.invoicesdate');
 
 	$hasRc  = sxHasTable($db, 'sales_performance_po_receipts');
 	$poJoin = $hasRc ? " LEFT JOIN (SELECT salescaseref, MIN(received_at) first_received FROM sales_performance_po_receipts
@@ -179,7 +180,7 @@ function sxCompute($db, $P, $S, $teamScope = null) {
 	$periodTarget  = $monthlyTarget * $monthCount;
 
 	/* ---------------------------------------------------------------- invoiced (posted amount) */
-	$invRows = sxRows($db, "SELECT cb.salesman code, " . $monthOf('i.invoicesdate') . " ym, COUNT(*) n, SUM(dt.ovamount / (CASE WHEN i.gst LIKE '%inclusive%' OR i.gst LIKE '%exclusive%' THEN (CASE WHEN i.services = 1 THEN 1.16 ELSE 1.17 END) ELSE 1 END)) v
+	$invRows = sxRows($db, "SELECT cb.salesman code, " . $monthOf('i.invoicesdate') . " ym, COUNT(*) n, SUM(dt.ovamount / " . salesReportPostedGstDivisor('i') . ") v
 		FROM $INV i
 		INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = i.invoiceno AND dt.reversed = 0"
 		. $branch('i') . " WHERE 1 = 1 $codeF GROUP BY cb.salesman, ym", 'Invoiced');
@@ -271,9 +272,8 @@ function sxCompute($db, $P, $S, $teamScope = null) {
 	$grouped = sxGroupedDcNumbers($db);
 	if ($grouped === null) $GLOBALS['sxErrors'][] = ['figure' => 'DC groups', 'error' => mysqli_error($db)];
 	$pendRows = sxRows($db, "SELECT d.orderno dcno, MIN(d.orddate) orddate, MIN(d.salescaseref) salescaseref,
-			MIN(sc.salesman) salesman, MIN(dm.name) client, SUM($DC_LINE) v,
-			CASE WHEN MIN(d.gst) LIKE '%inclusive%' THEN SUM($DC_LINE) * 0.83 ELSE SUM($DC_LINE) END vx
-		FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate, MIN(gst) gst FROM dcs
+			MIN(sc.salesman) salesman, MIN(dm.name) client, SUM($DC_LINE) v
+		FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate, $DC_GST FROM dcs
 			WHERE courierslipdate = '" . SX_ZERO_DT . "' AND invoicedate = '" . SX_ZERO_DT . "'
 			AND grbdate = '" . SX_ZERO_DT . "' AND invoicegroupid IS NULL GROUP BY orderno) d
 		INNER JOIN dcdetails dd ON dd.orderno = d.orderno
@@ -283,7 +283,7 @@ function sxCompute($db, $P, $S, $teamScope = null) {
 		WHERE dd.lineoptionno = 0 AND dop.optionno = 0 $nameF
 		GROUP BY d.orderno", 'Pending DC');
 	if ($grouped === null) $pendRows = null;
-	$pending = $pendRows === null ? null : ['n' => 0, 'v' => 0.0, 'vExcl' => 0.0, 'inPeriodN' => 0, 'inPeriodV' => 0.0];
+	$pending = $pendRows === null ? null : ['n' => 0, 'v' => 0.0, 'inPeriodN' => 0, 'inPeriodV' => 0.0];
 	$ageing = ['0–30 days' => ['n' => 0, 'v' => 0.0], '31–60 days' => ['n' => 0, 'v' => 0.0],
 		'61–90 days' => ['n' => 0, 'v' => 0.0], 'Over 90 days' => ['n' => 0, 'v' => 0.0]];
 	$oldPending = [];
@@ -291,7 +291,7 @@ function sxCompute($db, $P, $S, $teamScope = null) {
 	foreach ((array)$pendRows as $r) {
 		if (isset($grouped[(string)$r['dcno']])) continue;
 		$v = (float)$r['v'];
-		$pending['n']++; $pending['v'] += $v; $pending['vExcl'] += (float)$r['vx'];
+		$pending['n']++; $pending['v'] += $v;
 		if ($r['orddate'] >= $s && $r['orddate'] <= $e) { $pending['inPeriodN']++; $pending['inPeriodV'] += $v; }
 		$age = (int)floor((strtotime($today) - strtotime($r['orddate'])) / 86400);
 		$bucket = $age <= 30 ? '0–30 days' : ($age <= 60 ? '31–60 days' : ($age <= 90 ? '61–90 days' : 'Over 90 days'));
@@ -396,8 +396,8 @@ function sxCompute($db, $P, $S, $teamScope = null) {
 		INNER JOIN dcdetails dd ON dd.orderno = d.orderno
 		INNER JOIN dcoptions dop ON dop.orderno = dd.orderno AND dop.lineno = dd.orderlineno
 		WHERE dd.lineoptionno = 0 AND dop.optionno = 0 GROUP BY d.salescaseref", 'DC by case');
-	$invCase = sxRows($db, "SELECT x.salescaseref, SUM(dt.ovamount / (CASE WHEN x.gst LIKE '%inclusive%' OR x.gst LIKE '%exclusive%' THEN (CASE WHEN x.services = 1 THEN 1.16 ELSE 1.17 END) ELSE 1 END)) v
-		FROM (SELECT invoiceno, MIN(salescaseref) salescaseref, MIN(gst) gst, MIN(services) services FROM invoice WHERE returned = 0 AND inprogress = 0 GROUP BY invoiceno) x
+	$invCase = sxRows($db, "SELECT x.salescaseref, SUM(dt.ovamount / " . salesReportPostedGstDivisor('x') . ") v
+		FROM (SELECT invoiceno, MIN(salescaseref) salescaseref, MIN(gst) gst, MIN(services) services, MIN(invoicesdate) invoicesdate FROM invoice WHERE returned = 0 AND inprogress = 0 GROUP BY invoiceno) x
 		INNER JOIN $caseSet c ON c.salescaseref = x.salescaseref
 		INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = x.invoiceno AND dt.reversed = 0
 		GROUP BY x.salescaseref", 'Invoiced by case');

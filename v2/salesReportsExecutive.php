@@ -62,7 +62,7 @@ if (isset($_GET['data']) || $isDrilldown) {
 		salesReportSendDrilldown($db, $_GET, $P['start'], $P['end'], $teamMap, $team, $S, $teamErrors);
 		exit;
 	}
-	$cacheKey = 'salesExec-v6-' . md5(serialize([$P, $person, $team, $teamMap, salesReportToday()]));
+	$cacheKey = 'salesExec-v8-' . md5(serialize([$P, $person, $team, $teamMap, salesReportToday()]));
 	if (!isset($_GET['nocache'])) {
 		$hit = @mysqli_query($db, "SELECT value FROM `" . sxCacheTable($db) . "` WHERE unique_key = '" . sxEsc($db, $cacheKey) . "'
 			AND refreshed_at > DATE_SUB(NOW(), INTERVAL " . SX_CACHE_MINUTES . " MINUTE) LIMIT 1");
@@ -268,7 +268,7 @@ include_once('../v3/includes/sidebar.php');
 
 			<div class="sx-grid-2 sx-row">
 				<div class="sp-card">
-					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Pending DC by age <small>today</small></h3><p>Delivered but not yet invoiced (Pending DC List).</p></div></div>
+					<div class="sp-card-heading"><div><h3 class="uk-skin-title">Pending DC by age <small>today</small></h3><p>Delivered but not yet invoiced (Pending DC List), without GST.</p></div></div>
 					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-ageing"></table></div>
 					<h4 class="sp-subtable-title">Largest DCs pending over 30 days</h4>
 					<div class="table-responsive"><table class="table sp-table uk-skin-table" id="sx-oldpending"></table></div>
@@ -335,13 +335,13 @@ include_once('../v3/includes/sidebar.php');
 		shop: 'All completed shop sales dated in the period (Shop DC on the Sales Main Dashboard).',
 		po: 'Sales cases whose customer PO arrived in the period: PO file uploaded on the case, or a PO recorded in My Sales Activity if there is no file. Value is the OC value of those cases.',
 		oc: 'Order confirmations dated in the period, first option only (as in Sales Data Analysis).',
-		dc: 'Delivery challans dated in the period, first option only.',
-		pending: 'DCs not yet invoiced, grouped for invoice, couriered or returned (GRB), and not listed in a DC group, whatever their date. Same as the Pending DC List.',
+		dc: 'Delivery challans dated in the period, first option only, without GST.',
+		pending: 'DCs not yet invoiced, grouped for invoice, couriered or returned (GRB), and not listed in a DC group, whatever their date. Amount without GST, as on the Pending DC List.',
 		salesOrders: 'Sales orders (not quotations) dated in the period. Shown as "Total OC Value" on the Sales Main Dashboard.',
 		outstanding: 'Unsettled invoice balances less GST and WHT withheld, for invoices on a sales case and an invoice group. Same as Outstanding Invoices.',
 		overdue: 'The part of outstanding where the invoice due date has passed.',
 		cart: 'Stock issued to salespeople and not yet delivered, at material cost (Cart report).',
-		invoiceLine: 'Invoice line value: unit price × (1 − discount) × quantity × option quantity, for the same invoices as Invoiced. This is "Total Invoice Value" and "Total Proper Sale" on the Sales Main Dashboard, except that the dashboard also counts invoices whose posting was reversed. It differs from Invoiced by GST on tax-exclusive invoices.',
+		invoiceLine: 'Invoice line value: unit price × (1 − discount) × quantity × option quantity, for the same invoices as Invoiced. This is "Total Invoice Value" and "Total Proper Sale" on the Sales Main Dashboard, except that the dashboard also counts invoices whose posting was reversed. Like Invoiced, it is without GST, so the two normally agree.',
 		businessVolume: 'Invoice line value + shop sales + pending DCs dated in the period ("Total Business Volume" on the Sales Main Dashboard).',
 		casesOpened: 'Sales cases with a start date in the period.',
 		quoted: 'Cases with a quotation above zero; value is the latest quotation, first option only (Total Proper Quotations).',

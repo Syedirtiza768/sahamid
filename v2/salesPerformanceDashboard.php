@@ -143,7 +143,7 @@ function sdFoldClose() { echo '</div></section>'; }
 	.sd-card-foot.sd-muted { font-weight: 500; color: var(--sd-muted); }
 	.sd-chart { height: 240px; }
 	.sd-chart-sm { height: 200px; }
-	.sd-donut { height: 300px; }
+	.sd-donut { height: 300px; } .sd-donut[id^="brand-"] { height: 320px; }
 	.sd-note { background: var(--sd-navy); color: #e8eef5; border-radius: 12px; padding: 14px 18px; font-size: 13.5px; line-height: 1.55; margin-bottom: 16px; }
 	.sd-note strong { color: #fff; }
 	.sd-section-title { font-size: 13px; font-weight: 700; color: var(--sd-ink-2); text-transform: uppercase; letter-spacing: .5px; margin: 6px 0 10px; }
@@ -181,8 +181,8 @@ function sdFoldClose() { echo '</div></section>'; }
 	.sd-empty { color: var(--sd-muted); text-align: center; padding: 26px 10px; font-size: 13px; }
 	.sd-foot { font-size: 11.5px; color: var(--sd-muted); margin: 4px 2px 24px; }
 
-	/* Overview: four headline figures; selecting one opens only its detail panel. */
-	.sd-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 8px; }
+	/* Overview: six headline figures; selecting one opens only its detail panel. */
+	.sd-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-bottom: 8px; }
 	.sd-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; min-width: 0; text-align: left; font-family: inherit; cursor: pointer;
 		background: #fff; border: 1px solid var(--sd-line); border-bottom: 4px solid var(--c); border-radius: 12px; padding: 14px 16px 11px; box-shadow: 0 2px 8px rgba(20,40,60,.04); transition: box-shadow .15s; }
 	.sd-tile:hover { box-shadow: 0 6px 18px rgba(20,40,60,.11); }
@@ -217,10 +217,13 @@ function sdFoldClose() { echo '</div></section>'; }
 	.sd-quick .btn { margin-left: auto; }
 	.sd-enq-actions { margin: 0 0 10px; }
 	.sd-docs-more { margin: 2px 0 10px; }
+	.sd-scroll { max-height: 460px; overflow: auto; margin-bottom: 10px; }
+	.sd-scroll .sd-table thead th { position: sticky; top: 0; z-index: 1; }
 	.sd-fine { font-size: 12px; color: var(--sd-muted); margin: 6px 0 10px; }
 	#sd-app.sd-printing .sd-ov-panel[hidden], #sd-app.sd-printing .uk-fold-body[hidden] { display: block !important; }
 
 	@media (max-width: 1280px) { .sd-filters { grid-template-columns: 150px 120px 1fr 1fr; } .sd-filters > :last-child { grid-column: 1 / -1; } }
+	@media (max-width: 1500px) { .sd-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sd-tile.sd-tile-on::after { display: none; } }
 	@media (max-width: 1100px) { .sd-tile-value { font-size: 23px; } }
 	@media (max-width: 991px) {
 		.sd-kpis, .sd-kpis.sd-kpis-4, .sd-kpis.sd-kpis-5, .sd-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -236,6 +239,7 @@ function sdFoldClose() { echo '</div></section>'; }
 		.sd-tile.sd-tile-on::after { display: none; }
 		.content-wrapper { margin-left: 0 !important; }
 		.sd-view { display: block !important; break-before: page; }
+		.sd-scroll { max-height: none; overflow: visible; }
 		.sd-card, .sd-kpi, .sd-note { break-inside: avoid; box-shadow: none; }
 		.sd-hero, .sd-note, .sd-table th, .sd-heat td, .sd-kpi-bar { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 	}
@@ -297,7 +301,7 @@ function sdFoldClose() { echo '</div></section>'; }
 				<button type="button" class="sd-tab" role="tab" data-view="methods">Methods</button>
 			</div>
 
-			<!-- Overview: four headline figures; each opens only its own detail -->
+			<!-- Overview: six headline figures; each opens only its own detail -->
 			<div class="sd-view" data-view="overview">
 				<div class="sd-tiles" id="ov-tiles" role="group" aria-label="Headline figures for the period"></div>
 				<div class="sd-ov-line" id="ov-note"></div>
@@ -347,13 +351,19 @@ function sdFoldClose() { echo '</div></section>'; }
 						['ov-inv-brand', 'Invoiced value by brand', true, $brandBody('inv', 'Each posted invoice’s value (without GST) split across brands in proportion to its item lines. Click a slice to see the invoices behind it.')],
 						['ov-inv-cust', 'Invoiced value by customer', false, $custBody('inv', 'invoiced value')],
 						['ov-inv-docs', 'Invoices posted, largest first', true, '<div id="ov-docs-inv"></div>'],
-						['ov-inv-ar', 'Outstanding receivables', false, '<div class="sd-slot" data-sr-slot="ar"></div>'],
+					]],
+					'ar' => ['Total outstanding', '#c2571a', [
+						['ov-ar-trend', 'Total outstanding by week', true, '<div id="ov-c-ar" class="sd-chart"></div><p class="sd-fine">What customers still owed at the end of each week, so the last point is the Total outstanding figure. Dashed line: mean · dotted line: median · shaded band: one standard deviation either side of the mean.</p>'],
+						['ov-ar-brand', 'Outstanding by brand', true, $brandBody('ar', 'Each invoice’s open balance split across brands in proportion to the invoice’s item lines. Click a slice to see the invoices behind it.')],
+						['ov-ar-cust', 'Outstanding by customer', true, $custBody('ar', 'outstanding balance')],
+						['ov-ar-team', 'Outstanding by team', true, '<div id="ov-ar-team-c" class="sd-chart"></div><p class="sd-fine">The balance at the end of each week or month shown (per the Group by choice), by the salesperson’s team. Click a bar to see its open invoices.</p>'],
+						['ov-ar-docs', 'Outstanding invoices, largest first', false, '<div id="ov-docs-ar"></div>'],
 					]],
 					'pd' => ['Pending DC value', '#7b5cc9', [
+						['ov-pd-dcs', 'List of pending DCs', true, '<div id="ov-docs-pd"></div>'],
 						['ov-pd-team', 'Pending DC value by team', false, '<div id="pd-team-c" class="sd-chart"></div>'],
-						['ov-pd-brand', 'Pending DC value by brand', true, $brandBody('pd', 'Still to be delivered in the period: OC quantity less DC quantity, at the OC price, split by each item’s brand. Click a slice to see the lines behind it.')],
+						['ov-pd-brand', 'Pending DC value by brand', true, $brandBody('pd', 'Items on DCs not yet couriered, invoiced or returned, without GST, split by each item’s brand. Click a slice to see the lines behind it.')],
 						['ov-pd-cust', 'Pending DC value by customer', true, $custBody('pd', 'pending DC value')],
-						['ov-pd-lines', 'Pending lines, largest first', false, '<div id="ov-docs-pd"></div>'],
 					]],
 				];
 				foreach ($ovPanels as $m => $panel) { ?>
@@ -517,11 +527,12 @@ function sdFoldClose() { echo '</div></section>'; }
 						<tr><td class="sd-left">Quotation</td><td class="sd-left">Each saved quotation by its date, first option only. The quotation the ERP makes by itself when a DC is saved on a case with no quotation is not counted. Value without GST by the quotation’s GST setting (the value-basis filter decides what to do when it is not set), less any approved exclusion. A revision is counted separately unless the filter says otherwise.</td><td class="sd-left">Commercial Performance Report</td></tr>
 						<tr><td class="sd-left">Quotation value by brand</td><td class="sd-left">Each quotation’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master. Lines whose item has no brand are shown as “Items with no brand”. Quick quotations are typed without stock items, so they have no brand: they are left out of the split and shown separately with their value and count. The brands plus the quick quotations add up to the quotation value.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr>
 						<tr><td class="sd-left">PO received</td><td class="sd-left">Each order confirmation (OC), one per customer PO, by its OC date: the day the OC was made, or the date set on it (for example a backdated OC; every change is logged with a reason). Value = the OC’s current value (first option, without GST), so an edited OC stays on its original date. OCs with no priced lines are left out. An OC the ERP made by itself for a direct DC (a DC saved on a case with no quotation) counts only when the case has a PO file. A PO with no OC yet is counted once its OC is made.</td><td class="sd-left">OC documents on the sales case</td></tr>
-						<tr><td class="sd-left">Posted invoice</td><td class="sd-left">Posted, unreversed invoices by invoice date, amount without GST, credited to the sales case’s salesperson</td><td class="sd-left">Sales Executive Report (which credits the customer branch’s salesperson)</td></tr>
+						<tr><td class="sd-left">Posted invoice</td><td class="sd-left">Posted, unreversed invoices by invoice date, credited to the sales case’s salesperson. Amount without GST: the posted amount less 18% GST on goods (17% before 14 Feb 2023) or 16% on services when the invoice is GST inclusive or exclusive</td><td class="sd-left">Sales Executive Report (which credits the customer branch’s salesperson)</td></tr>
 						<tr><td class="sd-left">Unanswered enquiry</td><td class="sd-left">A recorded enquiry with no response up to today. An enquiry answered after the period is not unanswered in it. Enquiries on sales cases that are closed today are shown separately as “Unanswered enquiries on closed cases”.</td><td class="sd-left">Enquiry events in My Sales Activity</td></tr>
-						<tr><td class="sd-left">Delivery challan</td><td class="sd-left">Each DC by its date, first option only, without GST, less any approved exclusion (for example a pass-through order)</td><td class="sd-left">Commercial Performance Report</td></tr>
+						<tr><td class="sd-left">Delivery challan</td><td class="sd-left">Each DC by its date, first option only, less any approved exclusion (for example a pass-through order). Value without GST: a DC set to GST inclusive has 18% taken out on goods (17% before 14 Feb 2023) or 16% on services; one set to exclusive is already without GST, and one with no GST setting is taken as entered</td><td class="sd-left">Commercial Performance Report, with GST taken out</td></tr>
+						<tr><td class="sd-left">Total outstanding</td><td class="sd-left">Open balance of posted, unreversed, unsettled invoices at the end of the period, whenever they were posted: invoice amount less GST and income tax withheld, less payments allocated. It includes GST, because that is what the customer owes. An earlier week’s balance adds back payments allocated after that week. Brands follow the invoice’s item lines; the team is the sales case salesperson’s.</td><td class="sd-left">Outstanding Invoices report</td></tr>
 						<tr><td class="sd-left">Follow-up</td><td class="sd-left">Follow-ups recorded in My Sales Activity and not voided</td><td class="sd-left">Commercial Performance Report</td></tr>
-						<tr><td class="sd-left">Brand split (PO, DC, invoice)</td><td class="sd-left">Each document’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master, the same rule as quotations. Items with no brand are shown as “Items with no brand”. A document with no item lines is shown as “No item lines to split”.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr><tr><td class="sd-left">Customer</td><td class="sd-left">The sales case’s customer on each document, value totalled per customer. The chart shows the top ten; “Show all customers” lists every customer. The dashed line is the mean and the dotted line the median across all customers.</td><td class="sd-left">Sales case customer</td></tr><tr><td class="sd-left">Pending DC value</td><td class="sd-left">Order lines still waiting for delivery: OC quantity less DC quantity on open sales cases, valued at the OC unit price. The period applies as on the Pending Orders Dashboard: OC, DC and quotation dates in the period. The team filter also applies. Brand, customer and team come from the item, sales case and salesperson.</td><td class="sd-left">Pending Orders Dashboard (pending value)</td></tr><tr><td class="sd-left">Mean, median and standard deviation on charts</td><td class="sd-left">Charts of weekly value mark the mean (dashed), the median (dotted) and a shaded band one standard deviation either side of the mean, over every week shown. The same figures appear in each chart’s caption.</td><td class="sd-left">Statistics tab</td></tr><tr><td class="sd-left">Team</td><td class="sd-left">The salesperson’s team in Sales Team Groups today; people in no team or several are “Unassigned”</td><td class="sd-left">Pending Orders Dashboard</td></tr>
+						<tr><td class="sd-left">Brand split (PO, DC, invoice)</td><td class="sd-left">Each document’s value (as above) split across brands in proportion to its first-option item lines, using each item’s brand in the item master, the same rule as quotations. Items with no brand are shown as “Items with no brand”. A document with no item lines is shown as “No item lines to split”.</td><td class="sd-left">Brandwise Sales Director (brand of each item)</td></tr><tr><td class="sd-left">Customer</td><td class="sd-left">The sales case’s customer on each document, value totalled per customer. The chart shows the top ten; “Show all customers” lists every customer. The dashed line is the mean and the dotted line the median across all customers.</td><td class="sd-left">Sales case customer</td></tr><tr><td class="sd-left">Pending DC value</td><td class="sd-left">DCs dated in the period that are not couriered, not invoiced, not returned (GRB) and not in an invoice or DC group, first option only, without GST (as for a delivery challan). The team filter also applies. Brand, customer and team come from the item, sales case and salesperson.</td><td class="sd-left">Pending DC List (same DCs and amounts)</td></tr><tr><td class="sd-left">Mean, median and standard deviation on charts</td><td class="sd-left">Charts of weekly value mark the mean (dashed), the median (dotted) and a shaded band one standard deviation either side of the mean, over every week shown. The same figures appear in each chart’s caption.</td><td class="sd-left">Statistics tab</td></tr><tr><td class="sd-left">Team</td><td class="sd-left">The salesperson’s team in Sales Team Groups today; people in no team or several are “Unassigned”</td><td class="sd-left">Pending Orders Dashboard</td></tr>
 					</tbody></table></div>
 				<?php sdFoldClose(); ?>
 			</div>
@@ -534,7 +545,7 @@ function sdFoldClose() { echo '</div></section>'; }
 (function () {
 	'use strict';
 	var ROOT = <?php echo json_encode($NewRootPath); ?>;
-	var C = { q: '#1976d2', po: '#13a073', dc: '#e9a82a', focus: '#7b5cc9', enq: '#22a6c8', fu: '#d0587e', inv: '#5c6bc0', grey: '#9aa5b1' };
+	var C = { q: '#1976d2', po: '#13a073', dc: '#e9a82a', focus: '#7b5cc9', enq: '#22a6c8', fu: '#d0587e', inv: '#5c6bc0', ar: '#c2571a', grey: '#9aa5b1' };
 	var TEAM_SERIES = ['#1976d2', '#13a073', '#22b2d6', '#e9a82a', '#7b5cc9', '#d0587e', '#eb6834', '#008300'];
 	var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 	var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -562,7 +573,7 @@ function sdFoldClose() { echo '</div></section>'; }
 	}
 	function plural(n, word) { return num(n) + ' ' + word + (n === 1 ? '' : 's'); }
 	var LOWER = { enq: 'enquiry', q: 'quotation', rq: 'revised quotation', po: 'PO', dc: 'DC', inv: 'invoice', fu: 'follow-up' };
-	function customerOf(r) { return (D && D.customers && r.case && D.customers[r.case]) || ''; }
+	function customerOf(r) { return r.cust || (D && D.customers && r.case && D.customers[r.case]) || ''; }
 	function caseLink(ref) { return ref ? '<a href="' + ROOT + 'salescase/salescaseview.php?salescaseref=' + encodeURIComponent(ref) + '" target="_blank" rel="noopener">' + esc(ref) + '</a>' : ''; }
 	function rgb(hex) { var h = hex.replace('#', ''); return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)]; }
 	function alpha(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -807,7 +818,11 @@ function statMarks(st) {
 		{ m: 'dc', label: 'DC value', color: C.dc, doc: 'DC', docs: 'delivery challans', pdf: 'PDFDCh.php?DCNo=' },
 		{ m: 'inv', label: 'Invoiced value', color: C.inv, doc: 'Invoice', docs: 'invoices', pdf: 'PDFInvoice.php?InvoiceNo=' }
 	];
-	function ovOf(m) { return OV.filter(function (o) { return o.m === m; })[0]; }
+	// Outstanding is a balance, not a total of the period's documents, so it has its own rows (OUT) and is drawn apart.
+	var AR = { m: 'ar', label: 'Total outstanding', color: C.ar, doc: 'Invoice', docs: 'open invoices', pdf: 'PDFInvoice.php?InvoiceNo=' };
+	function ovOf(m) { return m === 'ar' ? AR : OV.filter(function (o) { return o.m === m; })[0]; }
+	/** The dates a measure's figures cover: a balance is at the end of the period, everything else is over it. */
+	function whenText(m) { return m === 'ar' ? 'as of ' + dm(D.period.asOf) + ' ' + D.period.asOf.substr(0, 4) : periodText(); }
 	/** Writes the one-line summary shown in a folding section's header (id = its data-uk-fold key + '-sum'). */
 	function foldSum(key, html) { var s = el(key + '-sum'); if (s) s.innerHTML = html || ''; }
 	function docNo(r) { return r.doc.replace(/#\d+$/, ''); }
@@ -824,7 +839,7 @@ function trendSum(vals, buckets) {
 	return '<strong>Mean ' + pkrM(st.mean) + '</strong> · median ' + pkrM(st.median) + ' · std dev ' + pkrM(st.sd) + ' · best ' + esc(buckets[bi].label.replace('*', '')) + ' ' + pkrM(best);
 }
 	function tile(o, tot, sub) {
-		return '<button type="button" class="sd-tile" data-metric="' + o.m + '" aria-controls="ov-panel-' + o.m + '" aria-expanded="false" style="--c:' + o.color + '" title="' + esc(o.label + ': ' + pkrM(tot[o.m].v, 3) + ' · ' + periodText()) + '">' +
+		return '<button type="button" class="sd-tile" data-metric="' + o.m + '" aria-controls="ov-panel-' + o.m + '" aria-expanded="false" style="--c:' + o.color + '" title="' + esc(o.label + ': ' + pkrM(tot[o.m].v, 3) + ' · ' + whenText(o.m)) + '">' +
 			'<span class="sd-tile-label">' + esc(o.label) + '</span><span class="sd-tile-value">' + pkrM(tot[o.m].v) + '</span><span class="sd-tile-sub">' + sub + '</span>' +
 			'<span class="sd-tile-more"><span class="sd-tile-act">Show details</span> <i class="fa fa-chevron-down" aria-hidden="true"></i></span></button>';
 	}
@@ -856,6 +871,7 @@ function trendSum(vals, buckets) {
 	/** Every document behind a figure, largest first. */
 	function openDocs(m) {
 	if (m === 'pd') { pendingDrawer(); return; }
+	if (m === 'ar') { docDrawer(AR, docsOf(outstandingVisible(), 'ar'), 'Outstanding invoices', whenText('ar') + ' · largest first'); return; }
 		var o = ovOf(m);
 		docDrawer(o, docsOf(visible(), m), o.label.replace(/ value$/i, '') + ' documents', periodText() + ' · largest first');
 	}
@@ -864,16 +880,17 @@ function trendSum(vals, buckets) {
 	   brands of its item lines, so the brands add up to the figure on its tile. Pending DC follows the
 	   Pending DC List rule (DC lines not yet invoiced, couriered, returned or grouped) and the dashboard's period. */
 	var BRAND_NONE = '0', BRAND_QUICK = 'quick', BRAND_UNSPLIT = 'unsplit';
-	var BRAND_TITLE = { q: 'Quotation value', po: 'PO value', dc: 'DC value', inv: 'Invoiced value', pd: 'Pending DC value' };
-	var BRAND_SUFFIX = { q: 'quoted with stock items', po: 'PO value', dc: 'DC value', inv: 'invoiced', pd: 'pending DC' };
-	var PEND = [], CUSTOMERS = {}, BRANDS = {};
-	var PEND_COLUMNS = ['Sales case', 'Customer', 'Brand', 'Item', 'Description', 'Qty pending', 'Value (PKR)', 'Salesperson', 'Team', 'PO date', 'Age (days)'];
-	var PEND_NUMERIC = [5, 6, 10];
+	var BRAND_TITLE = { q: 'Quotation value', po: 'PO value', dc: 'DC value', inv: 'Invoiced value', ar: 'Outstanding', pd: 'Pending DC value' };
+	var BRAND_SUFFIX = { q: 'quoted with stock items', po: 'PO value', dc: 'DC value', inv: 'invoiced', ar: 'outstanding', pd: 'pending DC' };
+	var PEND = [], OUT = [], CUSTOMERS = {}, BRANDS = {};
+	var PEND_COLUMNS = ['DC', 'DC date', 'Sales case', 'Customer', 'Brand', 'Item', 'Description', 'Qty', 'Value without GST (PKR)', 'Salesperson', 'Team', 'PO date', 'Days pending'];
+	var PEND_NUMERIC = [7, 8, 12];
 
 	/** Mean, median and standard deviation of a list (population SD, as in the Statistics tab). */
 	function statsOf(a) { return { mean: mean(a), median: median(a), sd: sd(a) }; }
 	function brandName(m, k) {
 		if (m === 'pd') return k;
+		if (m === 'ar') m = 'inv'; // an open balance is split by its invoice's brands
 		if (k === BRAND_QUICK) return 'Quick quotations (no stock items)';
 		if (k === BRAND_NONE) return 'Items with no brand';
 		if (k === BRAND_UNSPLIT) return 'No item lines to split';
@@ -882,6 +899,7 @@ function trendSum(vals, buckets) {
 	}
 	/** The brands of one document as [key, share] pairs; the shares add up to 1. */
 	function brandShares(m, r) {
+		if (m === 'ar') m = 'inv';
 		var bm = D.brandMix && D.brandMix[m], parts = bm && bm.mix ? bm.mix[docNo(r)] : null;
 		if (!parts) return [[m === 'q' ? BRAND_QUICK : BRAND_UNSPLIT, 1]];
 		var whole = 0, out = [], i;
@@ -949,8 +967,8 @@ function trendSum(vals, buckets) {
 		foldSum('ov-' + m + '-brand', real.length ? '<strong>' + num(real.length) + '</strong> brand' + (real.length === 1 ? '' : 's') + ' · top: ' + esc(real[0].name) + ' ' + pct(real[0].y / total) + ' of ' + pkrM(total) + ' ' + BRAND_SUFFIX[m]
 			: (named.length ? 'Not split by brand' : 'No value in this period'));
 		var o = ovOf(m);
-		drawSliceDonut('brand-' + m, BRAND_TITLE[m] + ' by brand · ' + periodText(), named, 'No ' + BRAND_SUFFIX[m] + ' for the teams selected in this period.', {
-			title: BRAND_TITLE[m] + ' by brand', subtitle: periodText(),
+		drawSliceDonut('brand-' + m, BRAND_TITLE[m] + ' by brand · ' + whenText(m), named, 'No ' + BRAND_SUFFIX[m] + ' for the teams selected in this period.', {
+			title: BRAND_TITLE[m] + ' by brand', subtitle: whenText(m),
 			columns: ['Date', o.doc, 'Customer', 'Sales case', 'Salesperson', 'Team', 'Brand', 'Brand value (PKR)', 'Document value (PKR)'], numeric: [7, 8],
 			rowsFor: function (keys) { return brandRows(m, keys, bs.parts); }
 		});
@@ -1000,7 +1018,7 @@ function trendSum(vals, buckets) {
 			});
 		});
 		rows.sort(function (a, b) { return b[3] - a[3]; });
-		UIKit.drawer({ title: g.name, subtitle: BRAND_TITLE[m] + ' · ' + periodText(), total: pkrM(g.v, 2), columns: ['Date', o.doc, 'Brand', 'Brand value (PKR)', 'Document value (PKR)', 'Sales case', 'Salesperson', 'Team'], numeric: [3, 4], rows: rows, empty: 'No documents.' });
+		UIKit.drawer({ title: g.name, subtitle: BRAND_TITLE[m] + ' · ' + whenText(m), total: pkrM(g.v, 2), columns: ['Date', o.doc, 'Brand', 'Brand value (PKR)', 'Document value (PKR)', 'Sales case', 'Salesperson', 'Team'], numeric: [3, 4], rows: rows, empty: 'No documents.' });
 	}
 		/** A plain table for the full lists shown under a chart. */
 	function inlineTable(columns, numeric, rows) {
@@ -1027,7 +1045,7 @@ function trendSum(vals, buckets) {
 	function brandsAll(m) {
 		if (!window.UIKit) return;
 		var b = BRANDS[m] || { named: [], total: 0 }, total = b.total;
-		UIKit.drawer({ title: BRAND_TITLE[m].replace(/ value$/, '') + ' by brand', subtitle: periodText(),
+		UIKit.drawer({ title: BRAND_TITLE[m].replace(/ value$/, '') + ' by brand', subtitle: whenText(m),
 			total: pkrM(total, 2), columns: ['Brand', 'Value (PKR)', 'Share'], numeric: [1, 2],
 			rows: b.named.map(function (d) { return [d.name, Math.round(d.y * 100) / 100, pct(d.y / total)]; }), empty: 'No brands for the teams selected in this period.' });
 	}
@@ -1035,34 +1053,49 @@ function trendSum(vals, buckets) {
 	function customersAll(m) {
 		if (!window.UIKit) return;
 		var groups = CUSTOMERS[m] || [], total = groups.reduce(function (s, g) { return s + g.v; }, 0), pend = m === 'pd';
-		UIKit.drawer({ title: (pend ? 'Pending DC' : BRAND_TITLE[m].replace(/ value$/, '')) + ' by customer', subtitle: periodText(),
+		UIKit.drawer({ title: (pend ? 'Pending DC' : BRAND_TITLE[m].replace(/ value$/, '')) + ' by customer', subtitle: whenText(m),
 			total: pkrM(total, 2), columns: ['Customer', pend ? 'Lines' : 'Documents', 'Value (PKR)', 'Share'], numeric: [1, 2],
 			rows: groups.map(function (g) { return [g.name, g.n, Math.round(g.v * 100) / 100, pct(g.v / total)]; }), empty: 'No customers for the teams selected.' });
 	}
 
-	/* Pending DC value: DC lines still waiting for invoice, dispatch or GRB in the period, for the teams shown (Pending DC List rule). */
+	/* Pending DCs: DCs still waiting for courier slip, invoice or GRB in the period, for the teams shown (Pending DC List rule). */
+	var PEND_DOC = { pdf: 'PDFDCh.php?DCNo=' };
 	function pendingVisible() { return PEND.filter(function (p) { return !S.off[p.team]; }); }
+	function dmy(s) { return s ? dm(s) + ' ' + s.substr(0, 4) : '—'; }
 	function pendRow(p) {
-		return [{ html: caseLink(p.case) || '—' }, p.customer || '—', p.brand, p.stock, p.desc, p.qty, Math.round(p.value * 100) / 100, p.person, p.team, p.poDate ? dm(p.poDate) + ' ' + p.poDate.substr(0, 4) : '—', p.age == null ? '' : p.age];
+		return [{ html: docLink(PEND_DOC, p) }, dmy(p.date), { html: caseLink(p.case) || '—' }, p.customer || '—', p.brand, p.stock, p.desc, p.qty, Math.round(p.value * 100) / 100, p.person, p.team, dmy(p.poDate), p.age];
 	}
-	/** Every pending line for the teams shown, largest first (the lines list's "open as a list"). */
+	/** One entry per pending DC, largest first: its lines added up. */
+	function pendingDcs(pend) {
+		return groupRows(pend, function (p) { return p.doc; }, function (p) { return p.value; }).map(function (g) {
+			var p = g.items[0];
+			return { doc: p.doc, date: p.date, case: p.case, customer: p.customer, dba: p.dba, person: p.person, team: p.team, age: p.age, value: g.v,
+				gross: g.items.reduce(function (s, x) { return s + x.gross; }, 0) };
+		});
+	}
+	/** The list of pending DCs in the records panel (it has its own download). */
 	function pendingDrawer() {
 		if (!window.UIKit) return;
-		var list = pendingVisible().slice().sort(function (a, b) { return b.value - a.value; });
-		var total = list.reduce(function (s, p) { return s + (p.value || 0); }, 0);
-		UIKit.drawer({ title: 'Pending DC lines', subtitle: periodText(), total: pkrM(total, 2),
-			columns: PEND_COLUMNS, numeric: PEND_NUMERIC, rows: list.map(pendRow), empty: 'No pending lines for the teams selected.' });
+		var list = pendingDcs(pendingVisible());
+		var total = list.reduce(function (s, d) { return s + d.value; }, 0);
+		UIKit.drawer({ title: 'Pending DCs', subtitle: periodText() + ' · largest first', total: pkrM(total, 2),
+			columns: ['DC', 'DC date', 'Customer', 'DBA', 'Sales case', 'Salesperson', 'Team', 'Days pending', 'Amount (PKR)', 'Amount without GST (PKR)'], numeric: [7, 8, 9],
+			rows: list.map(function (d) { return [{ html: docLink(PEND_DOC, d) }, d.date, d.customer || '—', d.dba || '—', { html: caseLink(d.case) || '—' }, d.person, d.team, d.age, Math.round(d.gross * 100) / 100, Math.round(d.value * 100) / 100]; }),
+			empty: 'No pending DCs for the teams selected.' });
 	}
 	function renderPending() {
-		var pend = pendingVisible(), total = 0, cases = {};
-		pend.forEach(function (p) { total += p.value || 0; cases[p.case] = true; });
-		el('ov-sub-pd').innerHTML = '<strong>' + pkrM(total) + '</strong> · ' + plural(pend.length, 'pending line') + ' · ' + plural(Object.keys(cases).length, 'sales case') + ' · ' + periodText();
+		var pend = pendingVisible(), dcs = pendingDcs(pend), total = 0;
+		pend.forEach(function (p) { total += p.value || 0; });
+		el('ov-sub-pd').innerHTML = '<strong>' + pkrM(total) + '</strong> without GST · ' + plural(dcs.length, 'pending DC') + ' · ' + plural(pend.length, 'line') + ' · ' + periodText();
 
 		renderCustomers('pd', groupRows(pend, function (p) { return p.customer || '(no customer)'; }, function (p) { return p.value; }), C.focus);
 
 		var bg = groupRows(pend, function (p) { return p.brand || 'No brand'; }, function (p) { return p.value; });
+		var named = bg.filter(function (g) { return g.v > 0; }).map(function (g) { return { name: g.name, key: g.name, y: g.v }; });
+		BRANDS.pd = { named: named, total: total };
+		refreshInline('brand', 'pd');
 		foldSum('ov-pd-brand', bg.length && total ? '<strong>' + num(bg.length) + '</strong> brand' + (bg.length === 1 ? '' : 's') + ' · top: ' + esc(bg[0].name) + ' ' + pct(bg[0].v / total) + ' of ' + pkrM(total) : 'Nothing pending');
-		drawSliceDonut('brand-pd', 'Pending DC value by brand · ' + periodText(), bg.filter(function (g) { return g.v > 0; }).map(function (g) { return { name: g.name, key: g.name, y: g.v }; }),
+		drawSliceDonut('brand-pd', 'Pending DC value by brand · ' + periodText(), named,
 			'Nothing is pending for the teams selected.', {
 				title: 'Pending DC lines by brand', subtitle: periodText(), columns: PEND_COLUMNS, numeric: PEND_NUMERIC,
 				rowsFor: function (keys) { return pend.filter(function (p) { return keys.indexOf(p.brand || 'No brand') >= 0; }).sort(function (a, b) { return b.value - a.value; }).map(pendRow); }
@@ -1075,13 +1108,50 @@ function trendSum(vals, buckets) {
 		if (tg.length) rankChart('pd-team-c', tg.map(function (g) { return teamShort(g.name); }), tg.map(function (g) { return g.v; }),
 			tg.map(function (g) { return TEAM_COLOR[g.name] || C.grey; }), 'Pending DC value', null, null);
 
-		var list = pend.slice().sort(function (a, b) { return b.value - a.value; });
-		foldSum('ov-pd-lines', list.length ? '<strong>' + num(list.length) + '</strong> line' + (list.length === 1 ? '' : 's') + ' · largest ' + pkrM(list[0].value) + (list[0].customer ? ', ' + esc(list[0].customer) : '') : 'Nothing pending');
-		el('ov-docs-pd').innerHTML = list.length
-			? '<div class="table-responsive" data-uk-no-tools><table class="sd-table"><thead><tr><th class="sd-left">Sales case</th><th class="sd-left">Customer</th><th class="sd-left">Brand</th><th class="sd-left">Item</th><th>Value (PKR M)</th></tr></thead><tbody>' +
-				list.slice(0, 8).map(function (p) { return '<tr><td class="sd-left">' + caseLink(p.case) + '</td><td class="sd-left">' + esc(p.customer || '—') + '</td><td class="sd-left">' + esc(p.brand) + '</td><td class="sd-left">' + esc(p.stock) + '</td><td>' + m3(p.value) + '</td></tr>'; }).join('') +
-				'</tbody></table></div><button type="button" class="btn btn-default btn-sm sd-docs-more" data-docs="pd"><i class="fa fa-list" aria-hidden="true"></i> ' + (list.length > 8 ? 'All ' + num(list.length) + ' lines' : 'Open as a list') + '</button>'
+		foldSum('ov-pd-dcs', dcs.length ? '<strong>' + num(dcs.length) + '</strong> DC' + (dcs.length === 1 ? '' : 's') + ' · largest ' + pkrM(dcs[0].value) + (dcs[0].customer ? ', ' + esc(dcs[0].customer) : '') : 'Nothing pending');
+		el('ov-docs-pd').innerHTML = dcs.length
+			? '<div class="sd-scroll" data-uk-no-tools tabindex="0" role="region" aria-label="List of pending DCs"><table class="sd-table"><thead><tr><th class="sd-left">DC</th><th class="sd-left">DC date</th><th class="sd-left">Customer</th><th class="sd-left">DBA</th><th class="sd-left">Sales case</th><th class="sd-left">Salesperson</th><th class="sd-left">Team</th><th>Days pending</th><th>Amount (PKR)</th><th>Without GST (PKR)</th></tr></thead><tbody>' +
+				dcs.map(function (d) {
+					return '<tr>' + [docLink(PEND_DOC, d), dmy(d.date), esc(d.customer || '—'), esc(d.dba || '—'), caseLink(d.case) || '—', esc(d.person), esc(teamShort(d.team))].map(function (c) { return '<td class="sd-left">' + c + '</td>'; }).join('') +
+						'<td>' + num(d.age) + '</td><td>' + num(d.gross) + '</td><td>' + num(d.value) + '</td></tr>';
+				}).join('') + '</tbody></table></div><button type="button" class="btn btn-default btn-sm sd-docs-more" data-docs="pd"><i class="fa fa-list" aria-hidden="true"></i> Open as a list to search or download</button>'
 			: '<div class="sd-empty">Nothing is pending for the teams selected.</div>';
+	}
+
+	/* Outstanding: each invoice's open balance on a date is today's balance plus what was allocated after that date (see Methods). */
+	function balanceAt(r, date) {
+		if (r.date > date) return 0;
+		var v = r.remaining;
+		for (var i = 0; i < r.later.length; i += 2) if (r.later[i] > date) v += r.later[i + 1];
+		return v < 0.005 ? 0 : v;
+	}
+	/** Invoices open at the end of the period, for the teams shown. */
+	function outstandingVisible() { return OUT.filter(function (r) { return !S.off[r.team] && r.value > 0; }); }
+	function renderOutstanding(buckets) {
+		var open = outstandingVisible(), all = OUT.filter(function (r) { return !S.off[r.team]; });
+		var total = 0, fresh = 0, weeks = bucketsFor('week'); // the trend is always week by week, whatever Group by says
+		open.forEach(function (r) { total += r.value; if (r.date >= D.period.from) fresh += r.value; });
+		el('ov-sub-ar').innerHTML = '<strong>' + pkrM(total) + '</strong> ' + esc(whenText('ar')) + ' · ' + plural(open.length, 'open invoice') + ' · <strong>' + pkrM(fresh) + '</strong> from invoices posted in this period, <strong>' + pkrM(total - fresh) + '</strong> from earlier ones · GST included';
+
+		var vals = weeks.map(function (b) { return all.reduce(function (s, r) { return s + balanceAt(r, b.to); }, 0); }), st = statsOf(vals);
+		lineChart('ov-c-ar', vals, AR.color, AR.label, st, weeks);
+		foldSum('ov-ar-trend', '<strong>Now ' + pkrM(total) + '</strong> · mean ' + pkrM(st.mean) + ' · median ' + pkrM(st.median) + ' · std dev ' + pkrM(st.sd));
+
+		renderBrandSplit('ar', open);
+		renderCustomers('ar', customerGroups('ar', open), AR.color);
+		renderDocs(AR, open);
+
+		var tg = groupRows(open, function (r) { return r.team; }, function (r) { return r.value; });
+		foldSum('ov-ar-team', tg.length ? '<strong>' + esc(teamShort(tg[0].name)) + '</strong> holds ' + pkrM(tg[0].v) + ' (' + pct(tg[0].v / total) + ')' : 'Nothing outstanding');
+		var sums = {};
+		shownTeams().forEach(function (t) { sums[t] = buckets.map(function () { return 0; }); });
+		all.forEach(function (r) { if (sums[r.team]) buckets.forEach(function (b, i) { sums[r.team][i] += balanceAt(r, b.to); }); });
+		teamStack('ov-ar-team-c', buckets, sums, function (b, team) {
+			var list = all.filter(function (r) { return r.team === team; }).map(function (r) { return Object.assign({}, r, { value: balanceAt(r, b.to) }); })
+				.filter(function (r) { return r.value > 0; }).sort(function (x, y) { return y.value - x.value; });
+			docDrawer(AR, list, 'Outstanding invoices · ' + team, 'Balance on ' + dmy(b.to));
+		});
+		return { n: open.length, v: total, fresh: fresh };
 	}
 
 	/** Enquiry counts for the section headers, by the same rule as the enquiry charts (still unanswered today). */
@@ -1098,15 +1168,6 @@ function trendSum(vals, buckets) {
 		el('ov-enq-open').hidden = off.indexOf('open') >= 0;
 		el('ov-enq-count').textContent = '(' + num(open.length) + ' not yet answered, including earlier enquiries)';
 	}
-	/** Outstanding receivables at the end of the period for the teams shown (the receivables chart's last cutoff). */
-	function receivablesSum() {
-		var t = D.salesTrends || {}, b = (t.series && t.series.month) || [];
-		if ((t.unavailable || []).indexOf('ar') >= 0 || !b.length) return '';
-		var last = b[b.length - 1], v = 0;
-		Object.keys((last.values && last.values.ar) || {}).forEach(function (id) { var name = (t.teams || {})[id]; if (!(name && S.off[name])) v += last.values.ar[id] || 0; });
-		return '<strong>' + pkrM(v) + '</strong> open as of ' + dm(last.to);
-	}
-
 	/** Puts each shared sales-trend chart in its panel section (data-sr-slot lists the charts a slot takes). */
 	function placeTrend(metric, card) {
 		var slot = document.querySelector('[data-sr-slot~="' + metric + '"]');
@@ -1122,7 +1183,7 @@ function trendSum(vals, buckets) {
 	}
 	/** Shows the selected figure's panel (S.ov) and nothing else. */
 function showPanel() {
-	OV.concat([{ m: 'pd' }]).forEach(function (o) {
+	OV.concat([AR, { m: 'pd' }]).forEach(function (o) {
 		var on = S.ov === o.m, tileEl = document.querySelector('.sd-tile[data-metric="' + o.m + '"]');
 		el('ov-panel-' + o.m).hidden = !on;
 		if (tileEl) {
@@ -1158,6 +1219,22 @@ function showPanel() {
 			return { label: w.label + (w.partial ? '*' : ''), from: w.start < D.period.from ? D.period.from : w.start, to: w.end > D.period.asOf ? D.period.asOf : w.end, range: w.range };
 		});
 	}
+	/** Weekly or monthly value stacked by team; onPick(bucket, team) opens what is behind a segment. */
+	function teamStack(id, buckets, sums, onPick) {
+		var teams = shownTeams();
+		chart(id, {
+			chart: { type: 'column' }, legend: { enabled: teams.length > 1, itemStyle: { fontSize: '11.5px', fontWeight: '600' } },
+			xAxis: Object.assign({ categories: buckets.map(function (b) { return b.label; }) }, XAXIS),
+			yAxis: yAxis({ stackLabels: { enabled: true, formatter: function () { return this.total ? this.total.toFixed(1) : ''; }, style: { color: '#1b2a3a', fontWeight: '700', fontSize: '11px', textOutline: 'none' } } }),
+			tooltip: { shared: true, useHTML: true, formatter: function () {
+				var b = buckets[this.points[0].point.index], total = 0;
+				this.points.forEach(function (p) { total += p.y; });
+				return '<b>' + esc(b.label.replace('*', '')) + ' · ' + esc(b.range) + '</b><br>' + this.points.filter(function (p) { return p.y; }).map(function (p) { return esc(p.series.name) + ': ' + pkrM(p.y * 1e6); }).join('<br>') + '<br>Total: ' + pkrM(total * 1e6);
+			} },
+			plotOptions: { column: { stacking: 'normal', borderWidth: 0, borderRadius: 2, maxPointWidth: 46, cursor: 'pointer', point: { events: { click: function () { onPick(buckets[this.index], this.series.options.team); } } } } },
+			series: teams.map(function (t) { return { name: teamShort(t), team: t, color: TEAM_COLOR[t], data: sums[t].map(function (v) { return Math.round(v / 1e4) / 100; }) }; })
+		});
+	}
 	function renderQuoteTeams(rows) {
 		var grain = grainValue();
 		var buckets = bucketsFor(grain), teams = shownTeams(), sums = {};
@@ -1167,22 +1244,10 @@ function showPanel() {
 			for (var i = 0; i < buckets.length; i++) if (r.date >= buckets[i].from && r.date <= buckets[i].to) { sums[r.team][i] += valueOf(r); break; }
 		});
 		var q = ovOf('q');
-		chart('ov-q-team-c', {
-			chart: { type: 'column' }, legend: { enabled: teams.length > 1, itemStyle: { fontSize: '11.5px', fontWeight: '600' } },
-			xAxis: Object.assign({ categories: buckets.map(function (b) { return b.label; }) }, XAXIS),
-			yAxis: yAxis({ stackLabels: { enabled: true, formatter: function () { return this.total ? this.total.toFixed(1) : ''; }, style: { color: '#1b2a3a', fontWeight: '700', fontSize: '11px', textOutline: 'none' } } }),
-			tooltip: { shared: true, useHTML: true, formatter: function () {
-				var b = buckets[this.points[0].point.index], total = 0;
-				this.points.forEach(function (p) { total += p.y; });
-				return '<b>' + esc(b.label.replace('*', '')) + ' · ' + esc(b.range) + '</b><br>' + this.points.filter(function (p) { return p.y; }).map(function (p) { return esc(p.series.name) + ': ' + pkrM(p.y * 1e6); }).join('<br>') + '<br>Total: ' + pkrM(total * 1e6);
-			} },
-			plotOptions: { column: { stacking: 'normal', borderWidth: 0, borderRadius: 2, maxPointWidth: 46, cursor: 'pointer', point: { events: { click: function () {
-				var b = buckets[this.index], team = this.series.options.team;
-				var list = quotes.filter(function (r) { return r.team === team && r.date >= b.from && r.date <= b.to; })
-					.sort(function (x, y) { return (valueOf(y) || 0) - (valueOf(x) || 0); });
-				docDrawer(q, list, 'Quotations · ' + team, b.label.replace('*', '') + ' · ' + b.range);
-			} } } } },
-			series: teams.map(function (t) { return { name: teamShort(t), team: t, color: TEAM_COLOR[t], data: sums[t].map(function (v) { return Math.round(v / 1e4) / 100; }) }; })
+		teamStack('ov-q-team-c', buckets, sums, function (b, team) {
+			var list = quotes.filter(function (r) { return r.team === team && r.date >= b.from && r.date <= b.to; })
+				.sort(function (x, y) { return (valueOf(y) || 0) - (valueOf(x) || 0); });
+			docDrawer(q, list, 'Quotations · ' + team, b.label.replace('*', '') + ' · ' + b.range);
 		});
 	}
 
@@ -1194,13 +1259,15 @@ function showPanel() {
 		var subs = {
 			q: num(tot.q.n) + ' ' + qLabel() + (S.rev ? '' : ' · ' + num(tot.rq.n) + ' revisions not included'),
 			po: plural(tot.po.n, 'purchase order') + ' received',
-			dc: plural(tot.dc.n, 'delivery challan') + (excludedTotal('dc') ? ' · approved exclusions applied' : ''),
-			inv: plural(tot.inv.n, 'invoice') + ' posted',
-			pd: plural(pend.length, 'pending line') + ' · ' + periodText()
+			dc: plural(tot.dc.n, 'delivery challan') + ' · without GST' + (excludedTotal('dc') ? ' · approved exclusions applied' : ''),
+			inv: plural(tot.inv.n, 'invoice') + ' posted · without GST',
+			pd: plural(pendingDcs(pend).length, 'pending DC') + ' · without GST'
 		};
 		var PD = { m: 'pd', label: 'Pending DC value', color: C.focus };
-		el('ov-tiles').innerHTML = OV.map(function (o) { return tile(o, tot, subs[o.m]); }).join('') + tile(PD, tot, subs.pd);
 		var grainB = bucketsFor(grainValue());
+		tot.ar = renderOutstanding(grainB);
+		subs.ar = plural(tot.ar.n, 'open invoice') + ' · ' + pkrM(tot.ar.fresh) + ' posted in this period';
+		el('ov-tiles').innerHTML = OV.map(function (o) { return tile(o, tot, subs[o.m]); }).join('') + tile(AR, tot, subs.ar) + tile(PD, tot, subs.pd);
 		if (el('po-teams')) el('po-teams').innerHTML = teamChipsHtml();
 		var tm = byTeam(rows);
 		OV.forEach(function (o) {
@@ -1216,7 +1283,6 @@ function showPanel() {
 			var l = leaderOf(tm, o.m);
 			foldSum('ov-' + o.m + '-team', l && shownTeams().length > 1 ? '<strong>' + esc(teamShort(l.team)) + '</strong> leads with ' + pkrM(l.v) + (tot[o.m].v ? ' (' + pct(l.v / tot[o.m].v) + ')' : '') : '');
 		});
-		foldSum('ov-inv-ar', receivablesSum());
 		renderQuoteTeams(rows);
 		renderEnquirySums(rows);
 		renderPending();
@@ -1756,7 +1822,7 @@ function showPanel() {
 				d.teams.forEach(function (t) { tn[t] = 1; });
 				Object.values(d.salesTrends.teams).forEach(function (t) { tn[t] = 1; });
 				PEND = ((d.pendingDc && d.pendingDc.rows) || []).map(function (a) {
-					return { case: a[0], customer: a[1], brand: a[2] || 'No brand', team: a[3], person: a[4], stock: a[5], desc: a[6], qty: a[7], value: a[8], poDate: a[9], age: a[10] };
+					return { case: a[0], customer: a[1], brand: a[2] || 'No brand', team: a[3], person: a[4], stock: a[5], desc: a[6], qty: a[7], value: a[8], poDate: a[9], age: a[10], doc: a[11], date: a[12], gross: a[13], dba: a[14] };
 				});
 				PEND.forEach(function (p) { tn[p.team] = 1; });
 				var people = d.people;
@@ -1765,6 +1831,13 @@ function showPanel() {
 					var dt = parse(a[0]);
 					tn[p[1]] = 1;
 					var r = { date: a[0], person: p[0], team: p[1], metric: a[2], value: a[3], raw: a[4], doc: a[5], case: a[6], wk: weekStart(a[0]), wd: dt.getDay() === 0 ? 7 : dt.getDay() };
+					return r;
+				});
+				OUT = ((d.outstanding && d.outstanding.rows) || []).map(function (a) {
+					var p = people[a[2]] || ['?', 'Unassigned'];
+					tn[p[1]] = 1;
+					var r = { metric: 'ar', doc: a[0], date: a[1], person: p[0], team: p[1], case: a[3], cust: d.outstanding.customers[a[4]], remaining: a[5], later: a[6] };
+					r.value = balanceAt(r, d.period.asOf);
 					return r;
 				});
 				DOCS = {};
@@ -1807,7 +1880,7 @@ function showPanel() {
 			var i = pair.indexOf('='); if (i < 0) return;
 			var k = pair.substr(0, i), v = decodeURIComponent(pair.substr(i + 1).replace(/\+/g, ' '));
 			if (k === 'view' && VIEWS.indexOf(v) >= 0) S.view = v;
-			if (k === 'open' && /^(q|po|dc|inv|pd)$/.test(v)) S.ov = v;
+			if (k === 'open' && /^(q|po|dc|inv|ar|pd)$/.test(v)) S.ov = v;
 			if (k === 'hide') v.split('|').forEach(function (t) { if (t) S.off[t] = true; });
 			if (k === 'basis' && /^(mixed|net|raw)$/.test(v)) S.basis = v;
 			if (k === 'rev') S.rev = v === '1';

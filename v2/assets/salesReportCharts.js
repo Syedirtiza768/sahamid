@@ -29,7 +29,7 @@
             ['quote', 'Quotation value', 'Latest quotation per case, using the Customerwise Sales Director calculation.'],
             byOc ? ['po', 'PO value received', 'Each order confirmation (OC) by its OC date, at its current value. An OC made automatically by a direct DC counts only when the case has a PO file.']
                 : ['po', 'PO value received', 'Order confirmation value for cases with a customer PO received in the period.'],
-            ['dc', 'Delivery challan value', 'Delivery challans dated in the period, after approved exclusions.'],
+            ['dc', 'Delivery challan value', 'Delivery challans dated in the period, without GST, after approved exclusions.'],
             ['invoice', 'Invoiced amount', 'Posted invoice amount by invoice date' + (byOc ? ', credited to the sales case’s salesperson.' : '.')],
             ['invoiceCount', 'Invoices posted', 'Count of posted invoices by invoice date.'],
             ['ar', 'Outstanding receivables', 'Open invoice balance at each cutoff, after allocations and applicable withholding.']);

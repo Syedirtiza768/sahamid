@@ -22,7 +22,10 @@
  *   Posted invoice ..... Sales Executive rule: posted, unreversed invoices by invoice date, amount
  *                        without GST; credited to the sales case's salesperson.
  *   Delivery challan ... Commercial Performance Report: one row per DC, first option only,
- *                        less any approved value exclusion (for example a pass-through order).
+ *                        less any approved value exclusion (for example a pass-through order). GST is
+ *                        taken out of DCs whose prices include it (dcs.GSTAdd).
+ *   Outstanding ........ Outstanding Invoices report: open balance of unsettled, unreversed invoices,
+ *                        less GST/WHT withheld. See sdOutstanding().
  *   Follow-up .......... My Sales Activity entries that have not been voided.
  *
  * Team = the salesperson's team in Sales Team Groups today (same rule as the Pending Orders
@@ -34,7 +37,8 @@
 
 require_once __DIR__ . '/pendingOrdersData.php'; // poTeamMap(), poTeamFor(), poRows()
 require_once __DIR__ . '/../../bi/bootstrap.php';
-require_once __DIR__ . '/salesReportInvoiceSource.php'; // salesReportPostedInvoiceHeaders()
+require_once __DIR__ . '/salesReportInvoiceSource.php'; // salesReportPostedInvoiceHeaders(), GST divisors
+require_once __DIR__ . '/salesReportReceivables.php'; // salesReportReceivableBase()
 
 const SD_ZERO_DT = '0000-00-00 00:00:00';
 
@@ -220,8 +224,9 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 			$dcAdj = $hasAdj ? "LEFT JOIN (SELECT source_key, SUM(excluded_amount) x FROM sales_performance_adjustments
 					WHERE metric_key = 'delivery_challan' AND status = 'approved' AND adjustment_type = 'value_exclusion' GROUP BY source_key) adj
 					ON adj.source_key = CAST(d.orderno AS CHAR)" : '';
-			$dcSql = "SELECT DATE(d.orddate) d, sc.salesman sp, d.orderno k, d.salescaseref c, dv.v raw, " . ($hasAdj ? "COALESCE(adj.x, 0)" : "0") . " x
-				FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate FROM dcs
+			$dcGst = salesReportDcGstDivisor('dcs'); // value without GST
+			$dcSql = "SELECT DATE(d.orddate) d, sc.salesman sp, d.orderno k, d.salescaseref c, dv.v raw, d.gst_mode, d.gst_divisor, " . ($hasAdj ? "COALESCE(adj.x, 0)" : "0") . " x
+				FROM (SELECT orderno, MIN(salescaseref) salescaseref, MIN(orddate) orddate, MIN(GSTAdd) gst_mode, MIN($dcGst) gst_divisor FROM dcs
 					WHERE orddate >= '$f' AND orddate < DATE_ADD('$t', INTERVAL 1 DAY) GROUP BY orderno) d
 				INNER JOIN salescase sc ON sc.salescaseref = d.salescaseref
 				LEFT JOIN (SELECT dd.orderno, SUM(dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity) v
@@ -230,10 +235,17 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 					INNER JOIN (SELECT DISTINCT orderno FROM dcs WHERE orddate >= '$f' AND orddate < DATE_ADD('$t', INTERVAL 1 DAY)) dh ON dh.orderno = dd.orderno
 					WHERE dd.lineoptionno = 0 GROUP BY dd.orderno) dv ON dv.orderno = d.orderno
 				$dcAdj";
+			$dcNoGst = 0;
+			$dcNoGstValue = 0.0;
 			foreach (poRows($db, $dcSql, 'Delivery challans', $errors) as $r) {
 				$raw = $r['raw'] === null ? null : (float)$r['raw'];
-				$net = $raw === null ? null : max($raw - (float)$r['x'], 0);
+				$net = $raw === null ? null : max($raw - (float)$r['x'], 0) / (float)$r['gst_divisor'];
+				if ($raw && trim((string)$r['gst_mode']) === '') { $dcNoGst++; $dcNoGstValue += $net; }
 				$add($r['d'], $r['sp'], 'dc', $net, $raw, $r['k'], $r['c']);
+			}
+			if ($dashboardRules && !$chartsOnly && $dcNoGst > 0) {
+				$notes[] = $dcNoGst . ' DC' . ($dcNoGst === 1 ? ' has' : 's have') . ' no GST setting (PKR ' . number_format($dcNoGstValue / 1e6, 2) . 'M). '
+					. ($dcNoGst === 1 ? 'Its value is' : 'Their values are') . ' taken as entered, as if without GST.';
 			}
 		}
 
@@ -242,7 +254,8 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 			// Posted, unreversed invoices by invoice date (the Executive rule), amount without GST, credited to the
 			// sales case's salesperson like every other figure here; the customer branch's salesperson only when
 			// an invoice has no sales case.
-			$invSql = "SELECT DATE(i.invoicesdate) d, COALESCE(NULLIF(TRIM(sc.salesman), ''), sm.salesmanname) sp, i.invoiceno k, i.salescaseref c, SUM(dt.ovamount / (CASE WHEN i.gst LIKE '%inclusive%' OR i.gst LIKE '%exclusive%' THEN (CASE WHEN i.services = 1 THEN 1.16 ELSE 1.17 END) ELSE 1 END)) v
+			$invGst = salesReportPostedGstDivisor('i');
+			$invSql = "SELECT DATE(i.invoicesdate) d, COALESCE(NULLIF(TRIM(sc.salesman), ''), sm.salesmanname) sp, i.invoiceno k, i.salescaseref c, SUM(dt.ovamount / $invGst) v
 				FROM " . salesReportPostedInvoiceHeaders($f, $t, true) . " i
 				INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = i.invoiceno AND dt.reversed = 0
 				LEFT JOIN salescase sc ON sc.salescaseref = i.salescaseref
@@ -268,7 +281,9 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 	$brandMix = null;
 	$customers = null;
 	$pendingDc = null;
+	$outstanding = null;
 	if ($dashboardRules) {
+		$outstanding = sdOutstanding($db, $from, $asOf, $personIx, $errors);
 		$keysByKind = ['q' => [], 'po' => [], 'dc' => [], 'inv' => []];
 		$caseRefs = [];
 		foreach ($rows as $r) {
@@ -276,6 +291,8 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 			elseif (isset($keysByKind[$r[2]])) $keysByKind[$r[2]][(int)$r[5]] = true; // po = OC, dc = DC, inv = invoice number
 			if ($r[2] !== 'enq' && $r[2] !== 'fu' && $r[6] !== '') $caseRefs[$r[6]] = true;
 		}
+		foreach ($outstanding['openNos'] as $no) $keysByKind['inv'][$no] = true; // outstanding is split by the invoice's brands
+		unset($outstanding['openNos']);
 		$brandMix = [];
 		foreach ($keysByKind as $kind => $keys) $brandMix[$kind] = sdBrandMix($db, array_keys($keys), $errors, $kind);
 		$customers = sdCaseCustomers($db, array_keys($caseRefs), $errors);
@@ -344,23 +361,27 @@ function sdCompute($db, $from, $to, $chartsOnly = false, $activityMetric = null,
 		'brandMix' => $brandMix,
 		'customers' => $customers,
 		'pendingDc' => $pendingDc,
+		'outstanding' => $outstanding,
 	];
 }
 
 /**
- * Pending DC value, by the Pending DC List report (v2/pendingDCs.php): DCs not couriered, not invoiced, not
+ * Pending DCs, by the Pending DC List report (v2/pendingDCs.php): DCs not couriered, not invoiced, not
  * returned (GRB), not in an invoice group and not listed in a DC group, first option only, dated in the period
- * (DC date). A GST-inclusive DC is taken at 0.83 of its line total, as on that report. One row per DC line:
- * [case, customer, brand, team, salesperson, stockid, description, qty, value, PO date, age in days].
+ * (DC date). Values are without GST (dcs.GSTAdd, as for DC value). One row per DC line:
+ * [case, customer, brand, team, salesperson, stockid, description, qty, value without GST, PO date,
+ *  days since the DC, DC number, DC date, value as entered, DBA].
  */
 function sdPendingDc($db, $from, $to, array &$errors) {
 	$teamMap = poTeamMap($db, $errors);
 	$grouped = sxGroupedDcNumbers($db) ?: [];
 	$when = poDateCond($db, 'd.orddate', $from, $to);
 	$today = new DateTime(date('Y-m-d'));
-	$lines = poRows($db, "SELECT d.orderno, d.salescaseref, d.gst, dd.stkcode,
-			sm.description, m.manufacturers_name brand, deb.name customer, sc.salesman, sc.podate,
-			dd.quantity * dop.quantity qty,
+	$gst = salesReportDcGstDivisor('d');
+	$lines = poRows($db, "SELECT d.orderno, d.orddate, d.salescaseref, dd.stkcode,
+			sm.description, m.manufacturers_name brand, deb.name customer, deb.dba, sc.salesman,
+			CASE WHEN sc.podate > '1900-01-02' THEN DATE(sc.podate) END podate,
+			dd.quantity * dop.quantity qty, $gst gst_divisor,
 			dd.unitprice * (1 - dd.discountpercent) * dd.quantity * dop.quantity value
 		FROM dcdetails dd
 		INNER JOIN dcoptions dop ON dop.orderno = dd.orderno AND dop.lineno = dd.orderlineno
@@ -373,26 +394,72 @@ function sdPendingDc($db, $from, $to, array &$errors) {
 		AND d.courierslipdate = '0000-00-00 00:00:00' AND d.invoicedate = '0000-00-00 00:00:00'
 		AND d.grbdate = '0000-00-00 00:00:00' AND d.invoicegroupid IS NULL
 		$when", 'Pending DC lines', $errors);
+	$text = function ($v) { return trim(html_entity_decode((string)$v, ENT_QUOTES, 'UTF-8')); };
 	$rows = [];
 	foreach ($lines as $r) {
 		if (isset($grouped[(string)$r['orderno']])) continue;
 		$sm = trim((string)$r['salesman']);
 		list($team) = poTeamFor($teamMap, $sm);
-		$age = null;
-		if (!empty($r['podate']) && $r['podate'] !== '0000-00-00') {
-			$age = (int)(new DateTime($r['podate']))->diff($today)->format('%r%a');
-		}
 		$value = (float)$r['value'];
-		if (stripos((string)$r['gst'], 'inclusive') !== false) $value *= 0.83;
 		$rows[] = [
-			$r['salescaseref'], (string)$r['customer'],
-			($r['brand'] === null || $r['brand'] === '') ? 'No brand' : $r['brand'],
+			$r['salescaseref'], $text($r['customer']),
+			($r['brand'] === null || $r['brand'] === '') ? 'No brand' : $text($r['brand']),
 			$team, $sm === '' ? '(none)' : $sm,
 			(string)$r['stkcode'], (string)$r['description'],
-			(float)$r['qty'], round($value, 2), $r['podate'] ?: null, $age,
+			(float)$r['qty'], round($value / (float)$r['gst_divisor'], 2), $r['podate'],
+			(int)(new DateTime($r['orddate']))->diff($today)->format('%r%a'),
+			(string)$r['orderno'], $r['orddate'], round($value, 2), $text($r['dba']),
 		];
 	}
 	return ['rows' => $rows, 'asOf' => date('Y-m-d'), 'from' => $from, 'to' => $to];
+}
+
+/**
+ * Outstanding invoices, by the Outstanding Invoices report (v2/outstanding.php): posted, unreversed invoices on a
+ * sales case and an invoice group, not returned; amount less GST/WHT withheld, less what has been allocated. An
+ * invoice marked settled owes nothing. Amounts include GST, because that is what the customer owes.
+ *
+ * The balance on a past date is today's balance plus whatever was allocated after that date, so the page can show
+ * the outstanding at each week's end and today's figure still equals the report. (For an invoice marked settled
+ * with a remainder, the remainder is left out of earlier weeks too: the ERP keeps no date for the write-off.)
+ *
+ * 'rows': [invoice, posted date, person, case, customer index, balance today, [date, amount, ...] allocated after $from]
+ * for every invoice open at some point from $from to $to. 'openNos': invoice numbers still open at $to.
+ */
+function sdOutstanding($db, $from, $to, $personIx, array &$errors) {
+	$f = sdEsc($db, $from);
+	$t = sdEsc($db, $to);
+	$eligible = salesReportReceivableEligible('dt');
+	$later = [];
+	foreach (poRows($db, "SELECT a.transid_allocto id, a.datealloc d, SUM(a.amt) v
+		FROM custallocns a INNER JOIN debtortrans dt ON dt.id = a.transid_allocto
+		WHERE $eligible AND a.datealloc > '$f' GROUP BY a.transid_allocto, a.datealloc ORDER BY a.datealloc", 'Outstanding receivables', $errors) as $a) {
+		$later[(int)$a['id']][] = [$a['d'], (float)$a['v']];
+	}
+	$rows = $customers = $openNos = [];
+	foreach (poRows($db, "SELECT dt.id, dt.transno k, DATE(dt.trandate) d, sc.salesman sp, i.salescaseref c, dt.debtorno, dm.name,
+			CASE WHEN dt.settled = 1 THEN 0 ELSE " . salesReportReceivableBase('dt') . " - dt.alloc END remaining
+		FROM debtortrans dt
+		INNER JOIN (SELECT invoiceno, MIN(salescaseref) salescaseref, MIN(groupid) groupid FROM invoice WHERE returned = 0 GROUP BY invoiceno) i ON i.invoiceno = dt.transno
+		INNER JOIN salescase sc ON sc.salescaseref = i.salescaseref
+		INNER JOIN dcgroups g ON g.id = i.groupid
+		LEFT JOIN debtorsmaster dm ON dm.debtorno = dt.debtorno
+		WHERE $eligible AND dt.trandate < DATE_ADD('$t', INTERVAL 1 DAY)", 'Outstanding receivables', $errors) as $r) {
+		$balance = $atEnd = (float)$r['remaining'];
+		$moves = [];
+		foreach ($later[(int)$r['id']] ?? [] as $a) {
+			$balance += $a[1];
+			if ($a[0] > $to) $atEnd += $a[1];
+			$moves[] = $a[0];
+			$moves[] = round($a[1], 2);
+		}
+		if ($balance < 0.005) continue;
+		if ($atEnd >= 0.005) $openNos[] = (int)$r['k'];
+		$debtor = (string)$r['debtorno'];
+		if (!isset($customers[$debtor])) $customers[$debtor] = [count($customers), trim(html_entity_decode((string)$r['name'], ENT_QUOTES, 'UTF-8'))];
+		$rows[] = [(string)$r['k'], $r['d'], $personIx($r['sp']), (string)$r['c'], $customers[$debtor][0], round((float)$r['remaining'], 2), $moves];
+	}
+	return ['rows' => $rows, 'customers' => array_column(array_values($customers), 1), 'asOf' => $to, 'openNos' => $openNos];
 }
 
 /**

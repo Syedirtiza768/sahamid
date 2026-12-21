@@ -4,7 +4,7 @@ $active = "reports";
 $AllowAnyone = true;
 
 include_once("config.php");
-include_once(__DIR__ . '/includes/salesExecutiveData.php'); // sxGroupedDcNumbers(), sxValidDate()
+include_once(__DIR__ . '/includes/salesExecutiveData.php'); // sxGroupedDcNumbers(), sxValidDate(), salesReportDcGstDivisor()
 
 if (!userHasPermission($db, "pending_dcs")) {
 	header("Location: /sahamid");
@@ -43,11 +43,9 @@ if (isset($_POST['to'])) {
 	$SQL = "SELECT dcs.orderno AS dcno, dcs.orddate AS date, dcs.salescaseref, debtorsmaster.name AS client,
 			salescase.salesman, debtorsmaster.dba,
 			SUM(dcdetails.unitprice * (1 - dcdetails.discountpercent) * dcdetails.quantity * dcoptions.quantity) AS totalamount,
-			dcs.gst,
-			CASE WHEN dcs.gst LIKE '%inclusive%'
-				THEN SUM(dcdetails.unitprice * (1 - dcdetails.discountpercent) * dcdetails.quantity * dcoptions.quantity) * 0.83
-				ELSE SUM(dcdetails.unitprice * (1 - dcdetails.discountpercent) * dcdetails.quantity * dcoptions.quantity)
-			END AS exclusivegsttotalamount
+			dcs.GSTAdd AS gst,
+			SUM(dcdetails.unitprice * (1 - dcdetails.discountpercent) * dcdetails.quantity * dcoptions.quantity)
+				/ " . salesReportDcGstDivisor('dcs') . " AS exclusivegsttotalamount
 		FROM dcdetails
 		INNER JOIN dcoptions ON (dcdetails.orderno = dcoptions.orderno AND dcdetails.orderlineno = dcoptions.lineno)
 		INNER JOIN dcs ON dcs.orderno = dcdetails.orderno

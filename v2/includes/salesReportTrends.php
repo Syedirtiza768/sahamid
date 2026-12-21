@@ -75,7 +75,7 @@ function salesReportInvoiceRows($db, $from, $to, &$errors, $documents = false) {
 	$headers = salesReportPostedInvoiceHeaders($from, $to, $documents);
 	$select = $documents ? ', i.invoiceno document, i.salescaseref c, i.debtorno debtor' : '';
 	$group = $documents ? ', i.invoiceno, i.salescaseref, i.debtorno' : '';
-	return poRows($db, "SELECT DATE(i.invoicesdate) d, sm.salesmanname sp, cb.salesman code, COUNT(*) n, SUM(dt.ovamount / (CASE WHEN i.gst LIKE '%inclusive%' OR i.gst LIKE '%exclusive%' THEN (CASE WHEN i.services = 1 THEN 1.16 ELSE 1.17 END) ELSE 1 END)) v $select
+	return poRows($db, "SELECT DATE(i.invoicesdate) d, sm.salesmanname sp, cb.salesman code, COUNT(*) n, SUM(dt.ovamount / " . salesReportPostedGstDivisor('i') . ") v $select
 		FROM $headers i INNER JOIN debtortrans dt ON dt.type = 10 AND dt.transno = i.invoiceno AND dt.reversed = 0
 		LEFT JOIN custbranch cb ON cb.branchcode = i.branchcode AND cb.debtorno = i.debtorno
 		LEFT JOIN salesman sm ON sm.salesmancode = cb.salesman
