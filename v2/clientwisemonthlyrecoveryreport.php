@@ -5,6 +5,7 @@
 	$AllowAnyone = true;
 
 	include_once("config.php");
+	require_once(__DIR__ . '/includes/salesReportInvoiceSource.php'); // salesReportDcGstDivisor()
 
 	if(!userHasPermission($db, "salesperson_daily_activity_report")){
 		header("Location: /sahamid");
@@ -53,9 +54,8 @@
             }
             $SQL = 'SELECT dcs.orderno as dcno,dcs.orddate as date,dcs.salescaseref,debtorsmaster.name as client,
                 salescase.salesman,debtorsmaster.dba,debtorsmaster.debtorno,dcs.invoicegroupid,SUM(dcdetails.unitprice* (1 - dcdetails.discountpercent)*dcdetails.quantity*dcoptions.quantity
-                ) as totalamount,dcs.gst, CASE  WHEN  dcs.gst LIKE "%inclusive%" THEN SUM(dcdetails.unitprice* (1 - dcdetails.discountpercent)*dcdetails.quantity*dcoptions.quantity
-                )*0.83 ELSE SUM(dcdetails.unitprice* (1 - dcdetails.discountpercent)*dcdetails.quantity*dcoptions.quantity
-                )   END as exclusivegsttotalamount from dcdetails INNER JOIN dcoptions on (dcdetails.orderno = dcoptions.orderno AND dcdetails.orderlineno = dcoptions.lineno) 
+                ) as totalamount,dcs.GSTAdd as gst, SUM(dcdetails.unitprice* (1 - dcdetails.discountpercent)*dcdetails.quantity*dcoptions.quantity
+                / ' . salesReportDcGstDivisor('dcs') . ') as exclusivegsttotalamount from dcdetails INNER JOIN dcoptions on (dcdetails.orderno = dcoptions.orderno AND dcdetails.orderlineno = dcoptions.lineno) 
             INNER JOIN dcs on dcs.orderno = dcdetails.orderno
             INNER JOIN salescase on salescase.salescaseref=dcs.salescaseref
             INNER JOIN debtorsmaster on debtorsmaster.debtorno=salescase.debtorno
