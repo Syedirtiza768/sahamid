@@ -202,18 +202,13 @@ if (isset($_POST['PrintPDF'])
 	
 } elseif (isset($_POST['CSV'])) {
 
-	$CSVListing = _('Category ID') .','. _('Category Description') .','. _('Stock ID') .','. _('Description') .','. _('Decimal Places') .','. _('Qty On Hand') .','. _('Units') .','. _('Unit Cost') .','. _('Total') . "\n";
+	$ExcelHeaders = array(_('Category ID'), _('Category Description'), _('Stock ID'), _('Description'), _('Decimal Places'), _('Qty On Hand'), _('Units'), _('Unit Cost'), _('Total'));
+	$ExcelRows = array();
 	while ($InventoryValn = DB_fetch_row($InventoryResult, $db)) {
-		$CSVListing .= implode(',', $InventoryValn) . "\n";
+		$ExcelRows[] = $InventoryValn;
 	}
-	header('Content-Encoding: UTF-8');
-    header('Content-type: text/csv; charset=UTF-8');
-    header("Content-disposition: attachment; filename=InventoryValuation_Categories_" .  $_POST['FromCriteria']  . '-' .  $_POST['ToCriteria']  .'.csv');
-    header("Pragma: public");
-    header("Expires: 0");
-    echo "\xEF\xBB\xBF"; // UTF-8 BOM
-	echo $CSVListing;
-	exit;
+	require_once(__DIR__ . '/includes/ExcelDownload.php');
+	ExcelDownload_Send('InventoryValuation_Categories_' . $_POST['FromCriteria'] . '-' . $_POST['ToCriteria'] . '.xlsx', $ExcelHeaders, $ExcelRows, 'Inventory valuation');
 
 } else { /*The option to print PDF nor to create the CSV was not hit */
 
@@ -290,7 +285,7 @@ if (isset($_POST['PrintPDF'])
 			<br />
 			<div class="centre">
 				<input type="submit" name="PrintPDF" value="' . _('Print PDF') . '" />
-				<input type="submit" name="CSV" value="' . _('Output to CSV') . '" />
+				<input type="submit" name="CSV" value="' . _('Output to Excel') . '" />
 			</div>';
         echo '</div>
               </form>';

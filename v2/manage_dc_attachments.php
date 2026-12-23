@@ -227,6 +227,7 @@ if (!userHasPermission($db, "show_dc_attachments_view")) {
     <script src="https://cdn.datatables.net/1.13.4/js/dataTables.bootstrap5.min.js"></script>
     <script src="https://cdn.datatables.net/buttons/2.3.6/js/dataTables.buttons.min.js"></script>
     <script src="https://cdn.datatables.net/buttons/2.3.6/js/buttons.bootstrap5.min.js"></script>
+    <script src="assets/datatables/jszip.min.js"></script>
     <script src="https://cdn.datatables.net/buttons/2.3.6/js/buttons.html5.min.js"></script>
     <script src="https://cdn.datatables.net/responsive/2.4.1/js/dataTables.responsive.min.js"></script>
     <script src="https://cdn.datatables.net/responsive/2.4.1/js/responsive.bootstrap5.min.js"></script>
@@ -258,7 +259,6 @@ if (!userHasPermission($db, "show_dc_attachments_view")) {
                 dom: 'Bflrtip',
                 buttons: [
                     'excelHtml5',
-                    'csvHtml5',
                 ],
                 <?php endif; ?>
                 scrollX: true,

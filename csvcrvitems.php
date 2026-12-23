@@ -200,7 +200,6 @@ include('includes/session.inc');
 			"buttons": [
 				'copyHtml5',
 				'excelHtml5',
-				'csvHtml5'
 			]
 		});
 	});

@@ -1260,6 +1260,7 @@ function submitcsv(&$db,
 		$TotalExtCost = 0;
 		$TotalExtPrice = 0;
 		$TotalInvQty = 0;
+		require_once(__DIR__ . '/includes/ExcelDownload.php');
 		$FileName = $_SESSION['reports_dir'] .'/POReport.csv';
 		$FileHandle = fopen($FileName, 'w');
 		// Create array for summary type to display in header. Access it with $SaveSummaryType
@@ -1484,7 +1485,8 @@ function submitcsv(&$db,
 				' ');
 		} // End of if ($_POST['ReportType']
 		fclose($FileHandle);
-		echo '<div class="centre"><p>' . _('The report has been exported as a csv file.') . '</p>';
+		$FileName = ExcelDownload_ConvertCsvFile($FileName);
+		echo '<div class="centre"><p>' . _('The report has been exported as an Excel file.') . '</p>';
 		echo '<p><a href="' .  $FileName . '">' . _('click here') . '</a> ' . _('to view the file') . '</div></p>';
 
 	} // End of if inputerror != 1

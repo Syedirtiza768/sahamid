@@ -1,5 +1,6 @@
 <?php
 include_once __DIR__ . '/../db_config.php';
+include_once __DIR__ . '/../includes/ExcelDownload.php';
 // Database connection
 $db_host = 'localhost';
 $db_username = 'irtiza';
@@ -11,19 +12,14 @@ if (mysqli_connect_errno()) {
     die("Failed to connect to MySQL: " . mysqli_connect_error());
 }
 
-// Set headers for CSV download
-header('Content-Type: text/csv');
-header('Content-Disposition: attachment; filename="stock_analysis_export.csv"');
-
-$output = fopen('php://output', 'w');
 
 // Inputs with fallback/defaults
 $from = $_POST['from'] ?? '2024-01-01';
 $to = $_POST['to'] ?? date('Y-m-d');
 $Location = $_POST['Location'] ?? '';
 
-// Write column headers
-fputcsv($output, [
+// Column headers
+$headers = [
     'Stock ID.',
     'Manufacturers Code',
     'Part No.',
@@ -40,7 +36,8 @@ fputcsv($output, [
     'Shop Sale Factor',
     'Final Ref. Quantity',
     'Current List Price'
-]);
+];
+$rows = [];
 
 // Brand Mapping
 $brandMap = [];
@@ -144,7 +141,7 @@ while ($stock = mysqli_fetch_assoc($stockResult)) {
     $saleAmt = $saleData[$stockid]['amount'] ?? 0;
     $saleFactor = ($saleData[$stockid]['avg_price'] ?? 0) > 0 ? round($saleAmt / $saleData[$stockid]['avg_price'], 2) : 0;
 
-    fputcsv($output, [
+    $rows[] = [
         $stockid,
         $stock['mnfCode'],
         $stock['mnfpno'],
@@ -161,8 +158,7 @@ while ($stock = mysqli_fetch_assoc($stockResult)) {
         $saleFactor,
         $response4[$stockid]['qohB'] ?? 0,
         $stock['materialcost']
-    ]);
+    ];
 }
 
-fclose($output);
-exit;
+ExcelDownload_Send('stock_analysis_export.xlsx', $headers, $rows, 'Stock analysis');

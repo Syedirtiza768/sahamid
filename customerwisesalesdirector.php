@@ -75,6 +75,7 @@
 <script src="<?php echo $NewRootPath; ?>v2/assets/plugins/funnel.js"></script>
 <script src="<?php echo $NewRootPath; ?>shop/parchi/inward/assets/searchSelect.js"></script>
 <script src="<?php echo $NewRootPath; ?>v2/assets/datatables/dataTables.buttons.min.js"></script>
+<script src="<?php echo $NewRootPath; ?>v2/assets/datatables/jszip.min.js"></script>
 <script src="<?php echo $NewRootPath; ?>v2/assets/datatables/buttons.html5.min.js"></script>
 <script src="<?php echo $NewRootPath; ?>v2/assets/popper.min.js"></script>
 
@@ -171,7 +172,6 @@ $(document).ready(function() {
         "buttons": [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
 	
@@ -190,7 +190,6 @@ $(document).ready(function() {
         buttons: [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
     } );
@@ -211,7 +210,6 @@ $(document).ready(function() {
         "buttons": [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
 	
@@ -230,7 +228,6 @@ $(document).ready(function() {
         buttons: [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
     } );

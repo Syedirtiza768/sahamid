@@ -428,6 +428,7 @@
 	<script src="../../quotation/assets/vendor/jquery-datatables/extras/sum.js"></script>
 	<script src="../../v2/assets/datatables/jquery.dataTables.min.js"></script>
 	<script src="../../v2/assets/datatables/dataTables.buttons.min.js"></script>
+	<script src="../../v2/assets/datatables/jszip.min.js"></script>
 	<script src="../../v2/assets/datatables/buttons.html5.min.js"></script>
 	<script src="../../quotation/assets/vendor/jquery-datatables/extras/sum.js"></script>
 
@@ -448,7 +449,7 @@
 					"lengthMenu": [[10, 25, 50, -1], [10, 25, 50, "All"]],
 					dom: "Bflrtip",
 					buttons: [
-				            { extend: "csvHtml5", text: "Download CSV", exportOptions: { modifier: { page: "all" } } }
+				            { extend: "excelHtml5", text: "Download Excel", exportOptions: { modifier: { page: "all" } } }
 			        ],';
                     }
                     else {
@@ -457,7 +458,6 @@
 					dom: "Bflrtip",
 					buttons: [
 			            "excelHtml5",
-				            { extend: "csvHtml5", text: "Download CSV", exportOptions: { modifier: { page: "all" } } },
 			        ],';
                     }
 					?>

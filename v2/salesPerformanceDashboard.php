@@ -255,7 +255,7 @@ function sdFoldClose() { echo '</div></section>'; }
 			</div>
 			<div class="sd-hero-actions">
 				<button type="button" class="btn btn-sm" id="sd-refresh" title="Read the ERP again"><i class="fa fa-refresh"></i> Refresh</button>
-				<button type="button" class="btn btn-sm" id="sd-csv" title="Download every document behind these figures"><i class="fa fa-download"></i> CSV</button>
+				<button type="button" class="btn btn-sm" id="sd-excel" title="Download every document behind these figures"><i class="fa fa-download"></i> Excel</button>
 				<button type="button" class="btn btn-sm" id="sd-print" title="Print every view"><i class="fa fa-print"></i> Print</button>
 				<a class="btn btn-sm" href="<?php echo $NewRootPath; ?>v3/salesPerformanceReport.php" title="Detailed Commercial Performance Report"><i class="fa fa-table"></i> Detailed report</a>
 			</div>
@@ -541,6 +541,7 @@ function sdFoldClose() { echo '</div></section>'; }
 	</section>
 </div>
 
+<script src="assets/datatables/xlsx-export.js"></script>
 <script>
 (function () {
 	'use strict';
@@ -1765,21 +1766,15 @@ function showPanel() {
 		if (window.history && history.replaceState) history.replaceState(null, '', 'salesPerformanceDashboard.php?' + p.join('&'));
 	}
 
-	function csv() {
+	function exportExcel() {
 		var labels = { enq: 'Enquiry', q: 'Quotation', rq: 'Revised quotation', po: 'PO received (OC)', dc: 'Delivery challan', inv: 'Posted invoice', fu: 'Follow-up' };
 		var head = ['Date', 'Week', 'Weekday', 'Measure', 'Team', 'Salesperson', 'Document', 'Sales case', 'Value used (PKR)', 'Value without GST (PKR)', 'Line value as entered (PKR)'];
 		var wl = {};
 		WEEKS.forEach(function (w) { wl[w.start] = w.label; });
-		var q = function (v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-		var out = [head.map(q).join(',')].concat(visible().map(function (r) {
-			return [r.date, wl[r.wk], ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r.wd], labels[r.metric], r.team, r.person, r.doc.replace(/#\d+$/, ''), r.case, valueOf(r), r.value, r.raw].map(q).join(',');
+		var sheet = [head].concat(visible().map(function (r) {
+			return [r.date, wl[r.wk], ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][r.wd], labels[r.metric], r.team, r.person, r.doc.replace(/#\d+$/, ''), r.case, valueOf(r), r.value, r.raw];
 		}));
-		var blob = new Blob(['﻿' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-		var a = document.createElement('a');
-		a.href = URL.createObjectURL(blob);
-		a.download = 'sales-performance-' + D.period.from + '-to-' + D.period.asOf + '.csv';
-		document.body.appendChild(a); a.click();
-		setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+		XlsxExport.download('sales-performance-' + D.period.from + '-to-' + D.period.asOf, 'Sales performance', sheet, [0]);
 	}
 
 	function periodQuery() {
@@ -1947,7 +1942,7 @@ function showPanel() {
 	el('f-range').addEventListener('change', function () { syncDates(); if (this.value !== 'custom') load(); });
 	el('f-apply').addEventListener('click', load);
 	el('sd-refresh').addEventListener('click', load);
-	el('sd-csv').addEventListener('click', function () { if (D) csv(); });
+	el('sd-excel').addEventListener('click', function () { if (D) exportExcel(); });
 	el('sd-print').addEventListener('click', function () {
 		// Every view, panel and folded section prints; charts first refit to their printed width.
 		el('sd-app').classList.add('sd-printing');

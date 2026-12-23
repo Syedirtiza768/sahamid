@@ -440,7 +440,6 @@ ORDER BY totalValue desc
             ],
             buttons: [
                 'excelHtml5',
-                'csvHtml5',
             ],
             language: {
                 search: "_INPUT_",

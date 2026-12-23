@@ -270,7 +270,6 @@
                 echo "dom: 'Bflrtip',
         buttons: [
                 'excelHtml5',
-                'csvHtml5',
             ],";}?>
 
 

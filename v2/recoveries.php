@@ -125,6 +125,7 @@ $SQL = "SELECT transid_allocfrom as f,transid_allocto as t,datealloc as d,SUM(am
 ?>
 <script src="assets/datatables/jquery.dataTables.min.js"></script>
 <script src="assets/datatables/dataTables.buttons.min.js"></script>
+<script src="assets/datatables/jszip.min.js"></script>
 <script src="assets/datatables/buttons.html5.min.js"></script>
 <script>
 	$(document).ready(function(){
@@ -132,7 +133,6 @@ $SQL = "SELECT transid_allocfrom as f,transid_allocto as t,datealloc as d,SUM(am
 					dom: 'Bfrtip',
 					buttons: [
 			            'excelHtml5',
-			            'csvHtml5',
 			        ],
 					language: {
 				        search: "_INPUT_",

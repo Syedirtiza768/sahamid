@@ -1125,6 +1125,7 @@ include_once("includes/sidebar.php");
 
 <?php include_once("includes/footer.php"); ?>
 
+<script src="../assets/datatables/xlsx-export.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js"></script>
@@ -1737,31 +1738,25 @@ $(document).ready(function() {
                     let headers = ['Stock ID','Manufacturers Code','Part No.','Description','Brand',
                         'Int. Ref. Quantity ' + from, 'Unit Price Cost',
                         'Qty ' + to, 'Total Amount @' + from, 'Total Amount @' + to];
-                    let csv = headers.join(',') + '\n';
+                    let sheet = [headers];
 
                     for (let i = 0; i < data.length; i++) {
                         let r = data[i];
-                        let row = [
-                            '"' + (r.stockid || '') + '"',
-                            '"' + (r.mnfCode || '') + '"',
-                            '"' + (r.mnfpno || '') + '"',
-                            '"' + (r.description || '').replace(/"/g, '""') + '"',
-                            '"' + (r.manufacturers_name || '') + '"',
+                        sheet.push([
+                            r.stockid || '',
+                            r.mnfCode || '',
+                            r.mnfpno || '',
+                            r.description || '',
+                            r.manufacturers_name || '',
                             parseFloat(r.qohA || 0),
-                            parseFloat(r.unitPriceCost || 0).toFixed(2),
+                            Number(parseFloat(r.unitPriceCost || 0).toFixed(2)),
                             parseFloat(r.qohB || 0),
-                            parseFloat(r.totalAmountFrom || 0).toFixed(2),
-                            parseFloat(r.totalAmountTo || 0).toFixed(2)
-                        ];
-                        csv += row.join(',') + '\n';
+                            Number(parseFloat(r.totalAmountFrom || 0).toFixed(2)),
+                            Number(parseFloat(r.totalAmountTo || 0).toFixed(2))
+                        ]);
                     }
 
-                    let blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                    let link = document.createElement('a');
-                    link.href = URL.createObjectURL(blob);
-                    link.download = 'cross_section_v2_' + from + '_' + to + '.csv';
-                    link.click();
-                    URL.revokeObjectURL(link.href);
+                    XlsxExport.download('cross_section_v2_' + from + '_' + to, 'Cross section', sheet, [0]);
                 }
             },
             'excel'

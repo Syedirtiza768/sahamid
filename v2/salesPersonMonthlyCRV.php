@@ -116,6 +116,7 @@
 ?>
 <script src="assets/datatables/jquery.dataTables.min.js"></script>
 <script src="assets/datatables/dataTables.buttons.min.js"></script>
+<script src="assets/datatables/jszip.min.js"></script>
 <script src="assets/datatables/buttons.html5.min.js"></script>
 <script>
 	$(document).ready(function(){
@@ -123,7 +124,6 @@
 					dom: 'Bfrtip',
 					buttons: [
 			            'excelHtml5',
-			            'csvHtml5',
 			        ],
 					language: {
 				        search: "_INPUT_",

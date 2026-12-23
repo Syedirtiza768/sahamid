@@ -110,7 +110,6 @@
 			dom: 'Bfrtip',
 			buttons: [
 	            'excelHtml5',
-	            'csvHtml5',
 	        ],
 			language: {
 		        search: "_INPUT_",

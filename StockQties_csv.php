@@ -2,6 +2,7 @@
 /* $Id: StockQties_csv.php 5785 2012-12-29 04:47:42Z daintree $*/
 
 include ('includes/session.inc');
+require_once(__DIR__ . '/includes/ExcelDownload.php');
 $Title = _('Produce Stock Quantities CSV');
 include ('includes/header.inc');
 
@@ -45,8 +46,9 @@ While ($myrow = DB_fetch_row($result)){
 }
 
 fclose($fp);
+$filename = ExcelDownload_ConvertCsvFile($filename);
 
-echo '<br /><div class="centre"><a href="' . $RootPath . '/' . $_SESSION['reports_dir'] . '/StockQties.csv ">' . _('click here') . '</a> ' . _('to view the file') . '</div>';
+echo '<br /><div class="centre"><a href="' . $RootPath . '/' . $_SESSION['reports_dir'] . '/StockQties.xlsx">' . _('click here') . '</a> ' . _('to view the file') . '</div>';
 
 include('includes/footer.inc');
 

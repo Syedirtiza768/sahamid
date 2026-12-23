@@ -187,7 +187,7 @@ include_once('../v3/includes/sidebar.php');
 			<div class="po-asof"><i class="fa fa-calendar" aria-hidden="true"></i><div>Data as of<strong id="po-asof">…</strong></div></div>
 			<div class="po-hero-actions">
 				<button type="button" class="btn btn-sm" id="po-refresh" title="Read the ERP again"><i class="fa fa-refresh"></i> Refresh</button>
-				<button type="button" class="btn btn-sm" id="po-csv" title="Download the filtered lines as CSV"><i class="fa fa-download"></i> CSV</button>
+				<button type="button" class="btn btn-sm" id="po-excel" title="Download the filtered lines as an Excel file"><i class="fa fa-download"></i> Excel</button>
 				<button type="button" class="btn btn-sm" id="po-print"><i class="fa fa-print"></i> Print</button>
 				<a class="btn btn-sm" href="<?php echo $NewRootPath; ?>reports/pending/pendingorders.php" title="The original line report"><i class="fa fa-list"></i> Classic report</a>
 			</div>
@@ -311,6 +311,7 @@ include_once('../v3/includes/sidebar.php');
 	</section>
 </div>
 
+<script src="assets/datatables/xlsx-export.js"></script>
 <script>
 (function () {
 	'use strict';
@@ -837,21 +838,17 @@ include_once('../v3/includes/sidebar.php');
 		syncUrl();
 	}
 
-	/* ------------------------------------------------------------ CSV */
-	function csv() {
+	/* ------------------------------------------------------------ Excel */
+	function exportExcel() {
 		var rows = filtered();
 		var cols = [['case', 'Sales case'], ['poDate', 'PO date'], ['age', 'Age (days)'], ['brand', 'Brand'], ['stockid', 'Stock code'], ['partNo', 'Part no.'], ['description', 'Description'],
 			['customer', 'Customer'], ['location', 'Location'], ['salesperson', 'Salesperson'], ['team', 'Team'], ['qtyQuoted', 'Quoted qty'], ['qtyPo', 'PO qty'], ['qtyDc', 'Delivered qty'],
 			['qtyPending', 'Pending qty'], ['unitPrice', 'Unit selling price'], ['value', 'Pending sales value']];
 		if (WITH_COST) cols.push(['unitCost', 'Unit cost'], ['cost', 'Pending cost'], ['margin', 'Margin']);
-		var q = function (v) { v = v == null ? '' : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-		var out = [cols.map(function (c) { return q(c[1]); }).join(',')].concat(rows.map(function (r) { return cols.map(function (c) { return q(r[c[0]]); }).join(','); }));
-		var blob = new Blob(['﻿' + out.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-		var a = document.createElement('a');
-		a.href = URL.createObjectURL(blob);
-		a.download = 'pending-orders-' + generatedAt.substr(0, 10) + '.csv';
-		document.body.appendChild(a); a.click();
-		setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+		var sheet = [cols.map(function (c) { return c[1]; })].concat(rows.map(function (r) {
+			return cols.map(function (c) { return r[c[0]] == null ? '' : r[c[0]]; });
+		}));
+		XlsxExport.download('pending-orders-' + generatedAt.substr(0, 10), 'Pending orders', sheet, [0]);
 	}
 
 	/* ------------------------------------------------------------ load */
@@ -978,10 +975,10 @@ include_once('../v3/includes/sidebar.php');
 		if (v !== 'custom') load();
 	});
 	['p-from', 'p-to'].forEach(function (id) { el(id).addEventListener('change', function () { el('p-range').value = presetFor(el('p-from').value, el('p-to').value); load(); }); });
-	el('po-csv').addEventListener('click', csv);
+	el('po-excel').addEventListener('click', exportExcel);
 	if (window.UIKit) {
 		UIKit.context(function () { return { title: 'Pending Orders Dashboard', filters: ALL.length || generatedAt ? appliedFilters() : [] }; });
-		// Summary tables only: the line list is a paginated DataTable with its own CSV button, and the case list pages itself.
+		// Summary tables only: the line list is a paginated DataTable with its own Excel button, and the case list pages itself.
 		UIKit.tables('#po-app #t-matrix, #po-app #t-customers, #po-app #t-people, #po-app #t-age-values');
 	}
 	el('po-print').addEventListener('click', function () { window.print(); });

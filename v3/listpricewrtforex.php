@@ -119,7 +119,7 @@
             "lengthMenu": [ [50, 100, 200, -1], [50, 100, 200, "All"] ],
 
 			buttons: [
-	            'csvHtml5'
+	            'excelHtml5'
 
 	        ],
 

@@ -469,7 +469,6 @@ $(document).ready(function() {
         "buttons": [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
 	
@@ -489,7 +488,6 @@ $(document).ready(function() {
         buttons: [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
     } );
@@ -555,7 +553,6 @@ $(document).ready(function() {
         "buttons": [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
 	
@@ -575,7 +572,6 @@ $(document).ready(function() {
         buttons: [
             \'copyHtml5\',
             \'excelHtml5\',
-            \'csvHtml5\',
             \'pdfHtml5\'
         ]
     } );

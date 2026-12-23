@@ -157,7 +157,6 @@ include_once('includes/sidebar.php');
 						<button type="button" id="sp-reset-filters" class="btn btn-default">Reset</button>
 						<button type="submit" class="btn btn-primary"><i class="fa fa-filter"></i> Apply filters</button>
 						<button type="button" id="sp-freeze-run" class="btn btn-default" <?php echo $canCreateRun ? '' : 'disabled title="Ask an ERP administrator to grant frozen report access."'; ?>><i class="fa fa-lock"></i> Freeze report</button>
-						<button type="button" id="sp-export-csv" class="btn btn-success" <?php echo $canCreateRun ? '' : 'disabled title="Frozen report access is required for exports."'; ?>><i class="fa fa-download"></i> Export CSV</button>
 						<button type="button" id="sp-export-xlsx" class="btn btn-default" <?php echo $canCreateRun ? '' : 'disabled title="Frozen report access is required for exports."'; ?>><i class="fa fa-file-excel-o"></i> Export Excel</button>
 						<button type="button" id="sp-export-pdf" class="btn btn-default" <?php echo $canCreateRun ? '' : 'disabled title="Frozen report access is required for exports."'; ?>><i class="fa fa-file-pdf-o"></i> Download PDF</button>
 					</div>

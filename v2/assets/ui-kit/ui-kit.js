@@ -3,8 +3,8 @@
  *
  * Loaded once per page. On its own it:
  *  - gives every Highcharts chart an expand button and a download menu
- *    (PNG image, CSV data, print / save as PDF), and
- *  - gives every table matching UIKit.tables(selector) a CSV download.
+ *    (PNG image, Excel data, print / save as PDF), and
+ *  - gives every table matching UIKit.tables(selector) an Excel download.
  * Every export starts with the page title, the card title and the filters the
  * page reports through UIKit.context(), so a file always says what it shows.
  *
@@ -14,6 +14,19 @@
 (function (window, document) {
 	'use strict';
 	if (window.UIKit) { return; }
+
+	var kitBase = (function () { var s = document.currentScript; return s && s.src ? s.src.replace(/[^\/]*$/, '') : ''; })();
+
+	/* Excel downloads: the xlsx helper sits beside the JSZip library and is loaded on first use. */
+	function sheetDownload(fileName, sheet, rows, boldRows) {
+		var go = function () { return window.XlsxExport.download(fileName, sheet, rows, boldRows); };
+		if (window.XlsxExport) { go(); return; }
+		var s = document.createElement('script');
+		s.src = kitBase + '../datatables/xlsx-export.js';
+		s.onload = go;
+		s.onerror = function () { toast('The Excel file could not be prepared.'); };
+		document.head.appendChild(s);
+	}
 
 	var CARD_SELECTOR = '.uk-card, .uk-skin-card, .sd-card, .sr-card, .sp-card, .box, .panel, .card, .uk-fold-body';
 	var contextFn = null;
@@ -42,10 +55,6 @@
 	function stamp(d) {
 		d = d || new Date();
 		return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-	}
-	function csvCell(v) {
-		v = v == null ? '' : String(v);
-		return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 	}
 	function saveBlob(blob, name) {
 		var a = document.createElement('a');
@@ -212,14 +221,12 @@
 			canvas.toBlob(function (blob) { saveBlob(blob, slug(title) + '.png'); });
 		});
 	}
-	function exportCsv(adapter, title, sub) {
+	function exportExcel(adapter, title, sub) {
 		var d = adapter.rows();
 		if (!d) { toast('This chart has no data to download.'); return; }
-		var lines = headerLines(title, sub).map(csvCell);
-		lines.push('');
-		lines.push(d.head.map(csvCell).join(','));
-		d.rows.forEach(function (r) { lines.push(r.map(csvCell).join(',')); });
-		saveBlob(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), slug(title) + '.csv');
+		var top = headerLines(title, sub).map(function (l) { return [l]; });
+		var rows = top.concat([[]], [d.head], d.rows);
+		sheetDownload(slug(title), title, rows, [top.length + 1]);
 	}
 	function exportPrint(adapter, title, sub) {
 		composed(adapter, title, sub, function (canvas) {
@@ -358,7 +365,7 @@
 		var expandBtn = bar.querySelector('[data-act="expand"]');
 		expandBtn.addEventListener('click', function () { setExpanded(card, target, expandBtn, !card.classList.contains('uk-expanded'), adapter); });
 		var items = [['Image (PNG)', 'fa-file-image-o fa-file-image uk-ic-png', function () { var n = names(); exportPng(adapter, n[0], n[1]); }]];
-		if (adapter.rows) { items.push(['Data (CSV, opens in Excel)', 'fa-file-excel-o fa-file-excel uk-ic-csv', function () { var n = names(); exportCsv(adapter, n[0], n[1]); }]); }
+		if (adapter.rows) { items.push(['Data (Excel)', 'fa-file-excel-o fa-file-excel uk-ic-csv', function () { var n = names(); exportExcel(adapter, n[0], n[1]); }]); }
 		items.push(['Print or save as PDF', 'fa-file-pdf-o fa-file-pdf uk-ic-pdf', function () { var n = names(); exportPrint(adapter, n[0], n[1]); }]);
 		menu(bar, bar.querySelector('[data-act="download"]'), items);
 	}
@@ -399,12 +406,10 @@
 		});
 		return out;
 	}
-	function tableCsv(table) {
+	function tableExcel(table) {
 		var title = titleOf(table), m = tableMatrix(table);
-		var lines = headerLines(title, '').map(csvCell);
-		lines.push('');
-		m.forEach(function (r) { lines.push(r.map(csvCell).join(',')); });
-		saveBlob(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), slug(title) + '.csv');
+		var top = headerLines(title, '').map(function (l) { return [l]; });
+		sheetDownload(slug(title), title, top.concat([[]], m), m.length ? [top.length + 1] : []);
 	}
 	function tablePrint(table) {
 		var title = titleOf(table), m = tableMatrix(table);
@@ -419,7 +424,7 @@
 		host.innerHTML = '<button type="button" class="uk-tool uk-tool-text" aria-label="Download table" title="Download this table"><i class="fa fa-download" aria-hidden="true"></i>Download</button>';
 		anchor.parentNode.insertBefore(host, anchor);
 		menu(host, host.querySelector('button'), [
-			['Table (CSV, opens in Excel)', 'fa-file-excel-o fa-file-excel uk-ic-csv', function () { tableCsv(table); }],
+			['Table (Excel)', 'fa-file-excel-o fa-file-excel uk-ic-csv', function () { tableExcel(table); }],
 			['Print or save as PDF', 'fa-file-pdf-o fa-file-pdf uk-ic-pdf', function () { tablePrint(table); }]
 		]);
 	}
@@ -615,12 +620,10 @@
 			table.setAttribute('data-uk-tools', '1');
 			var title = (opts.title || 'Records') + (opts.subtitle ? ' · ' + opts.subtitle : '');
 			menu(bar, bar.querySelector('button'), [
-				['Records (CSV, opens in Excel)', 'fa-file-excel-o fa-file-excel uk-ic-csv', function () {
-					var lines = headerLines(title, opts.total || '').map(csvCell);
-					lines.push('');
-					lines.push(cols.map(csvCell).join(','));
-					rows.forEach(function (r) { lines.push(r.map(function (c) { return csvCell(cellText(c)); }).join(',')); });
-					saveBlob(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), slug(title) + '.csv');
+				['Records (Excel)', 'fa-file-excel-o fa-file-excel uk-ic-csv', function () {
+					var top = headerLines(title, opts.total || '').map(function (l) { return [l]; });
+					var body = rows.map(function (r) { return r.map(cellText); });
+					sheetDownload(slug(title), title, top.concat([[]], [cols], body), [top.length + 1]);
 				}],
 				['Print or save as PDF', 'fa-file-pdf-o fa-file-pdf uk-ic-pdf', function () { printDoc(title, paramsHtml(headerLines(title, opts.total || '')) + rowsHtml(cols, rows.map(function (r) { return r.map(cellText); }))); }]
 			]);

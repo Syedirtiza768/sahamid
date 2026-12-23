@@ -1,5 +1,6 @@
 <?php
 include_once __DIR__ . '/db_config.php';
+include_once __DIR__ . '/includes/ExcelDownload.php';
 //Database details
 $db_host = 'localhost';
 $db_username = 'irtiza';
@@ -12,16 +13,12 @@ if (mysqli_connect_errno()) {
 }
 
 
-header('Content-Type: text/csv');
-header('Content-Disposition: attachment;filename=pricelist.csv');
-
-$output = fopen('php://output', 'w');
-
-fputcsv($output, [
+$headers = [
     'Stock ID', 'Brand', 'Category Description', 'mnfCode', 'mnfpno', 'Item Condition',
     'Last Update', 'Update Person', 'Last Price', 'Current Price',
     'QOH HO', 'QOH MT', 'QOH SR', 'QOH OS', 'QOH VSR', 'QOH WS'
-]);
+];
+$rows = [];
 
 $SQL = "SELECT stockmaster.stockid, manufacturers_name, lastcost, materialcost, lastcostupdate, 
         lastupdatedby, mnfCode, mnfpno, abbreviation, categorydescription
@@ -51,7 +48,7 @@ $qtyWS = getLocationQuantities('WS', $conn);
 
 while ($row = mysqli_fetch_assoc($res)) {
     $stockid = $row['stockid'];
-    fputcsv($output, [
+    $rows[] = [
         $stockid,
         $row['manufacturers_name'],
         $row['categorydescription'],
@@ -68,8 +65,7 @@ while ($row = mysqli_fetch_assoc($res)) {
         $qtyOS[$stockid] ?? 0,
         $qtyVSR[$stockid] ?? 0,
         $qtyWS[$stockid] ?? 0,
-    ]);
+    ];
 }
 
-fclose($output);
-exit;
+ExcelDownload_Send('pricelist.xlsx', $headers, $rows, 'Price list');

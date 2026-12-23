@@ -207,6 +207,7 @@ include_once("includes/header.php");
 ?>
 <script src="assets/datatables/jquery.dataTables.min.js"></script>
 <script src="assets/datatables/dataTables.buttons.min.js"></script>
+<script src="../v2/assets/datatables/jszip.min.js"></script>
 <script src="assets/datatables/buttons.html5.min.js"></script>
 <script>
 	$(document).ready(function(){
@@ -214,7 +215,6 @@ include_once("includes/header.php");
 					dom: 'Bfrtip',
 					buttons: [
 			            'excelHtml5',
-			            'csvHtml5',
 			        ],
 					language: {
 				        search: "_INPUT_",

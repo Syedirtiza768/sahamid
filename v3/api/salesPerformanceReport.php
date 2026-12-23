@@ -3144,7 +3144,8 @@ try {
 		}
 		if ($action === 'export_run') {
 			$format = isset($_GET['format']) && is_string($_GET['format']) ? strtolower($_GET['format']) : '';
-			if (!in_array($format, array('csv', 'xlsx', 'pdf'), true)) spRespond(400, array('status' => 'error', 'code' => 'invalid_export_format', 'message' => 'Choose CSV, Excel workbook or PDF.'));
+			if ($format === 'csv') $format = 'xlsx'; // CSV downloads are now Excel workbooks
+			if (!in_array($format, array('xlsx', 'pdf'), true)) spRespond(400, array('status' => 'error', 'code' => 'invalid_export_format', 'message' => 'Choose Excel workbook or PDF.'));
 			$factColumns = 'fact_id, metric_family, source_type, source_key, source_version, salescaseref, customer, branch, actor_user_id, entered_by_user_id, credited_salesperson_code AS credited_salesman_code, credited_team_id, attribution_basis, attribution_version, business_at, recorded_at, date_basis, raw_amount, net_amount, normalized_amount, currency, reporting_currency, tax_basis, tax_rule_version, raw_count_eligible, normalized_count_eligible, value_status, coverage_status, eligibility_status, warnings_text, normalization_references, source_evidence, calculation_version';
 			$factRows = spRows($db, 'SELECT ' . $factColumns . ' FROM sales_performance_report_run_facts WHERE run_id=? ORDER BY fact_id', array((string) $runs[0]['id']));
 			if ($integrityStatus === 'verified' && !hash_equals((string) $runs[0]['content_hash'], spFrozenRunContentHashFromFacts($runs[0]['totals_text'], $factRows))) {
@@ -3182,7 +3183,7 @@ try {
 			unset($factRow);
 			$exporter = new \SAHamid\BI\Commercial\Export\SalesPerformanceExporter();
 			$file = $exporter->render($format, $payload, $factRows);
-			$types = array('csv' => 'text/csv; charset=utf-8', 'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'pdf' => 'application/pdf');
+			$types = array('xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'pdf' => 'application/pdf');
 			header('Content-Type: ' . $types[$format]);
 			header('Content-Disposition: attachment; filename="sales-performance-' . $runKey . '.' . $format . '"');
 			header('Cache-Control: private, no-store, max-age=0');

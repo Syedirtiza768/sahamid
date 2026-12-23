@@ -90,6 +90,7 @@ echo '</table><br />
 
 /* End of the Form  rest of script is what happens if the show button is hit*/
 
+require_once(__DIR__ . '/includes/ExcelDownload.php');
 if (isset($_POST['MakeCSV'])){
 
 	if (!isset($SelectedPeriod)){
@@ -265,6 +266,7 @@ if (isset($_POST['MakeCSV'])){
 
 	} /*end for each SelectedAccount */
 	fclose($fp);
+	$FileName = ExcelDownload_ConvertCsvFile($FileName);
 	echo '<p><a href="' .  $FileName . '">' . _('click here') . '</a> ' . _('to view the file') . '<br />';
 } /* end of if CreateCSV button hit */
 

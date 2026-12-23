@@ -6,6 +6,7 @@ set_time_limit(300);
 require_once('includes/session.inc');
 require_once('includes/config.php');
 require_once(__DIR__ . '/report_helpers.php');
+require_once(__DIR__ . '/../includes/ExcelDownload.php');
 
 if (!isset($_SESSION['UsersRealName'])) {
     header('HTTP/1.1 401 Unauthorized');
@@ -35,29 +36,24 @@ if (isset($_GET['custom_data']) && !empty($_GET['custom_data'])) {
 // Set filename based on filter
 switch($filter) {
     case 'non-zero':
-        $filename = "In_Stock_Price_List_" . date('Y-m-d') . ".csv";
+        $filename = "In_Stock_Price_List_" . date('Y-m-d') . ".xlsx";
         break;
     case 'zero':
-        $filename = "Out_of_Stock_Price_List_" . date('Y-m-d') . ".csv";
+        $filename = "Out_of_Stock_Price_List_" . date('Y-m-d') . ".xlsx";
         break;
     case 'both':
     default:
-        $filename = "Complete_Price_List_" . date('Y-m-d') . ".csv";
+        $filename = "Complete_Price_List_" . date('Y-m-d') . ".xlsx";
         break;
 }
 
 // Add custom indicator to filename if custom data exists
 if (!empty($customPrices) || !empty($landingFactors)) {
-    $filename = str_replace('.csv', '_with_customizations.csv', $filename);
+    $filename = str_replace('.xlsx', '_with_customizations.xlsx', $filename);
 }
 
-header('Content-Type: text/csv; charset=utf-8');
-header('Content-Disposition: attachment; filename=' . $filename);
-
-$output = fopen('php://output', 'w');
-
-// CSV headers - Updated with ALL columns matching the table (including Stock Status, excluding Last Transaction Date)
-fputcsv($output, [
+// Excel headers - Updated with ALL columns matching the table (including Stock Status, excluding Last Transaction Date)
+$headers = [
     'Stock ID',
     'Brand', 
     'Category',
@@ -76,7 +72,8 @@ fputcsv($output, [
     'Price Status',
     'Price Source',
     'Latest Outward Date'
-]);
+];
+$rows = [];
 
 try {
     if (!$db) {
@@ -323,7 +320,7 @@ try {
         // Activity status is based on the latest outward movement.
         $stockStatus = getStockStatusForExport($row['latest_trandate'] ?? null);
 
-        fputcsv($output, [
+        $rows[] = [
             $row['stockid'],
             $row['manufacturers_name'],
             $row['categorydescription'],
@@ -342,15 +339,13 @@ try {
             $row['price_status'] ?? 'MISSING_COST',
             $row['price_source'] ?? 'NONE',
             $row['latest_outward_date'] ?? ''
-        ]);
+        ];
     }
 
 } catch (Exception $e) {
     // Handle error - output to CSV
-    fputcsv($output, ['Error: ' . $e->getMessage()]);
+    $rows[] = ['Error: ' . $e->getMessage()];
 }
 
-fclose($output);
-
-exit();
+ExcelDownload_Send($filename, $headers, $rows, 'Price list');
 ?>

@@ -3,6 +3,7 @@
 /* $Id: SelectCustomer.php 6337 2013-09-13 00:58:50Z icedlava $*/
 
 include('includes/session.inc');
+require_once(__DIR__ . '/includes/ExcelDownload.php');
 $Title = _('Search Customers');
 include('includes/header.inc');
 include('includes/SQL_CommonFunctions.inc');
@@ -444,13 +445,15 @@ if (isset($result)) {
 		$RowIndex = 0;
 	} //end if NOT producing a CSV file
 	if (DB_num_rows($result) <> 0) {
-		if (isset($_POST['CSV'])) { //producing a CSV file of customers
+		if (isset($_POST['CSV'])) { //producing an Excel file of customers
 			$FileName = $_SESSION['reports_dir'] . '/Customer_Listing_' . Date('Y-m-d') . '.csv';
-			echo '<br /><p class="page_title_text"><a href="' . $FileName . '">' . _('Click to view the csv Search Result') . '</p>';
 			$fp = fopen($FileName, 'w');
 			while ($myrow2 = DB_fetch_array($result)) {
 				fwrite($fp, $myrow2['debtorno'] . ',' . str_replace(',', '', $myrow2['name']) . ',' . str_replace(',', '', $myrow2['address1']) . ',' . str_replace(',', '', $myrow2['address2']) . ',' . str_replace(',', '', $myrow2['address3']) . ',' . str_replace(',', '', $myrow2['address4']) . ',' . str_replace(',', '', $myrow2['contactname']) . ',' . str_replace(',', '', $myrow2['typename']) . ',' . $myrow2['phoneno'] . ',' . $myrow2['faxno'] . ',' . $myrow2['email'] . "\n");
 			} //end loop through customers returned
+			fclose($fp);
+			$FileName = ExcelDownload_ConvertCsvFile($FileName);
+			echo '<br /><p class="page_title_text"><a href="' . $FileName . '">' . _('Click to view the Excel Search Result') . '</p>';
 		} //end if producing a CSV
 		if (!isset($_POST['CSV'])) {
 			DB_data_seek($result, ($_POST['PageOffset'] - 1) * $_SESSION['DisplayRecordsMax']);

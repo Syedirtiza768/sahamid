@@ -217,10 +217,13 @@ if (isset($_POST['submit']) OR isset($_POST['pdf']) OR isset($_POST['csv'])) {
 		$pdf->Output($_SESSION['DatabaseName'] . '_Asset Register_' . date('Y-m-d') . '.pdf', 'I');
 		exit;
 	} elseif (isset($_POST['csv'])) {
+		require_once(__DIR__ . '/includes/ExcelDownload.php');
 		$FileName =  $_SESSION['reports_dir'] . '/FixedAssetRegister_' . Date('Y-m-d') .'.csv';
 		$csvFile = fopen($FileName, 'w');
 		$i = fwrite($csvFile, $csv_output);
-		header('Location: ' .$_SESSION['reports_dir'] . '/FixedAssetRegister_' . Date('Y-m-d') .'.csv');
+		fclose($csvFile);
+		$FileName = ExcelDownload_ConvertCsvFile($FileName);
+		header('Location: ' . $FileName);
 
 	} else {
 		//Total Values
@@ -242,7 +245,7 @@ if (isset($_POST['submit']) OR isset($_POST['pdf']) OR isset($_POST['csv'])) {
         echo '<input type="hidden" name="AssetLocation" value="' . $_POST['AssetLocation'] . '" />';
 
 		echo '<br /><div class="centre"><input type="submit" name="pdf" value="' . _('Print as a pdf') . '" />&nbsp;';
-		echo '<input type="submit" name="csv" value="' . _('Print as CSV') . '" />
+		echo '<input type="submit" name="csv" value="' . _('Print as Excel') . '" />
               </div>
               </div>
               </form>';
@@ -323,7 +326,7 @@ if (isset($_POST['submit']) OR isset($_POST['pdf']) OR isset($_POST['csv'])) {
 	<div class="centre">
 		<input type="submit" name="submit" value="' . _('Show Assets') . '" />&nbsp;
 		<input type="submit" name="pdf" value="' . _('Print as a pdf') . '" />&nbsp;
-		<input type="submit" name = "csv" value="' . _('Print as CSV') . '" />
+		<input type="submit" name = "csv" value="' . _('Print as Excel') . '" />
 	</div>
     </div>
 	</form>';

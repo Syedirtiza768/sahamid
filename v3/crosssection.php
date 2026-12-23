@@ -272,7 +272,6 @@
 			"lengthMenu": [ 10, 25, 50, 75, 100 ],
 			buttons: [
 	            'excelHtml5',
-	            'csvHtml5',
 	        ],
 			language: {
 		        search: "_INPUT_",

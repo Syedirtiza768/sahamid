@@ -695,7 +695,7 @@ include_once('../v3/includes/sidebar.php');
 		var money = function (x, type) { return type === 'display' ? rs(x) : x; };
 		casesTable = jQuery('#sx-cases').DataTable({
 			data: rows, pageLength: 25, order: [[5, 'desc']], deferRender: true,
-			dom: 'Bfrtip', buttons: [{ extend: 'copyHtml5', text: 'Copy' }, { extend: 'csvHtml5', text: 'CSV', title: 'Sales cases ' + d.period.start + ' to ' + d.period.end }],
+			dom: 'Bfrtip', buttons: [{ extend: 'copyHtml5', text: 'Copy' }, { extend: 'excelHtml5', text: 'Excel', title: 'Sales cases ' + d.period.start + ' to ' + d.period.end }],
 			columns: [
 				{ title: 'Case', render: function (x, type) { return type === 'display' ? caseLink(x) : x; } },
 				{ title: 'Client', render: function (x, type) { return type === 'display' ? esc(x) : x; } },

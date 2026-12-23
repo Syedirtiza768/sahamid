@@ -259,6 +259,7 @@
 	<script src="../quotation/assets/vendor/jquery-datatables/extras/sum.js"></script>
 	<script src="../v2/assets/datatables/jquery.dataTables.min.js"></script>
 	<script src="../v2/assets/datatables/dataTables.buttons.min.js"></script>
+	<script src="../v2/assets/datatables/jszip.min.js"></script>
 	<script src="../v2/assets/datatables/buttons.html5.min.js"></script>
 	<script src="../quotation/assets/vendor/jquery-datatables/extras/sum.js"></script>
 
@@ -276,7 +277,6 @@
 					dom: 'Blfrtip',
 					buttons: [
 			            'excelHtml5',
-			            'csvHtml5',
 			        ],
 					language: {
 				        search: "_INPUT_",

@@ -638,9 +638,6 @@
                     extend: 'excelHtml5'
                 } ),
                 $.extend( true, {}, buttonCommon, {
-                    extend: 'csvHtml5'
-                } ),
-                $.extend( true, {}, buttonCommon, {
                     extend: 'pdfHtml5'
                 } )
             ],

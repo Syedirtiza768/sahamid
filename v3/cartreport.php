@@ -396,7 +396,6 @@ $res2 = mysqli_query($db,$sql2);
             "lengthMenu": [[ 10, 25, 50, 75, 100,-1 ],[ 10, 25, 50, 75, 100,"All" ]],
             buttons: [
                 'excelHtml5',
-                'csvHtml5',
             ],
             language: {
                 search: "_INPUT_",

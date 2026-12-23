@@ -126,7 +126,7 @@ if (!isset($_GET['action']) OR (!isset($_POST['ReportID']))) {
 			}
 			break;
 
-		case RPT_BTN_EXPCSV:
+		case RPT_BTN_EXPXLSX:
 		case RPT_BTN_EXPPDF:
 			$Prefs = ReadPostData($ReportID, $Prefs);
 			// include the necessary files to build report
@@ -152,8 +152,8 @@ if (!isset($_GET['action']) OR (!isset($_POST['ReportID']))) {
 					$IncludePage = 'forms/ReportsPageUpdate.html';
 				}
 			} else { // send the report (Both of these function exit the script (the point of no return)
-				if ($_POST['todo']==RPT_BTN_EXPCSV) {
-					GenerateCSVFile($ReportData, $Prefs);
+				if ($_POST['todo']==RPT_BTN_EXPXLSX) {
+					GenerateExcelFile($ReportData, $Prefs);
 				}
 				if ($_POST['todo']==RPT_BTN_EXPPDF) {
 					GeneratePDFFile($ReportData, $Prefs);

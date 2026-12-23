@@ -541,15 +541,11 @@ function BuildDataArray($ReportID, $sql, $Prefs) {
 	return $OutputArray;
 }
 
-function GenerateCSVFile($Data, $Prefs) {
+function GenerateExcelFile($Data, $Prefs) {
 	global $Heading;
-	$CSVOutput = '';
-	// Write the column headings
-	foreach ($Heading as $mycolumn) { // check for embedded commas and enclose in quotes
-		if (mb_strpos($mycolumn,',')===false) $CSVOutput .= $mycolumn.','; else $CSVOutput .= '"'.$mycolumn.'",';
-	}
-	$CSVOutput = mb_substr($CSVOutput,0,-1).chr(10); // Strip the last comma off and add line feed
-	// Now write each data line and totals
+	require_once(__DIR__ . '/../includes/ExcelDownload.php');
+	$ExcelRows = array();
+	// Write each data line and totals
 	foreach ($Data as $myrow) {
 		$Action = array_shift($myrow);
 		$todo = explode(':',$Action); // contains a letter of the date type and title/groupname
@@ -557,29 +553,15 @@ function GenerateCSVFile($Data, $Prefs) {
 			case "r": // Report Total
 			case "g": // Group Total
 				if ($todo[0]=='g') $Desc = 'Group Total for: '; else $Desc = 'Report Total for: ';
-				$CSVOutput .= $Desc.$todo[1].chr(10);
+				$ExcelRows[] = array($Desc.$todo[1]);
 				// Now write the total data like any other data row
 			case "d": // Data
 			default:
-				$CSVLine = '';
-				foreach ($myrow as $mycolumn) { // check for embedded commas and enclose in quotes
-					if (mb_strpos($mycolumn,',')===false) $CSVLine .= $mycolumn.','; else $CSVLine .= '"'.$mycolumn.'",';
-				}
-				$CSVLine = mb_substr($CSVLine,0,-1); // Strip the last comma off
+				$ExcelRows[] = array_values($myrow);
 		}
-		$CSVOutput .= $CSVLine.chr(10);
 	}
 
-	$FileSize = mb_strlen($CSVOutput);
-	header('Content-type: application/csv');
-	header('Content-disposition: attachment; filename="'.$Prefs['reportname'].'.csv"; size='.$FileSize);
-	header('Pragma: public');
-	header('Cache-Control: public, must-revalidate, max-age=0');
-	header('Connection: close');
-	header('Expires: '.date('r', time()+60*60));
-	header('Last-Modified: '.date('r', time()));
-	print $CSVOutput;
-	exit();
+	ExcelDownload_Send($Prefs['reportname'], array_values($Heading), $ExcelRows, $Prefs['reportname']);
 }
 
 function GeneratePDFFile($Data, $Prefs) {

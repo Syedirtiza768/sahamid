@@ -384,7 +384,8 @@
 		</style>
 
 		<script src="../quotation/assets/vendor/modernizr/modernizr.js"></script>
-	</head>
+	<script src="../v2/assets/datatables/xlsx-export.js"></script>
+</head>
 	<body>
 
 		<div class="body doNotPrint">
@@ -830,7 +831,7 @@
 	                		}
 	            		},
 	            		{
-	                		text: '<i class="fa fa-download"></i> CSV Download',
+	                		text: '<i class="fa fa-download"></i> Excel Download',
 	                		action: function ( e, dt, node, config ) {
 	                			if(openDocument == null){
 	                				generateNotification("error","error","no open document found");
@@ -862,10 +863,10 @@
 	                			rows.each(function(rowArray){
 	                				csvRow = [];
 	                				csvRow.push(count);
-	                				csvRow.push('"'+rowArray['stockid']+'"');
-	                				csvRow.push('"'+rowArray['mnfcode']+'"');
-	                				csvRow.push('"'+rowArray['mnfpno']+'"');
-	                				csvRow.push('"'+rowArray['description']+'"');
+	                				csvRow.push(rowArray['stockid']);
+	                				csvRow.push(rowArray['mnfcode']);
+	                				csvRow.push(rowArray['mnfpno']);
+	                				csvRow.push(rowArray['description']);
 	                				csvRow.push(rowArray['igp']);
 	                				csvRow.push(rowArray['ogp']);
 	                				csvRow.push(rowArray['igp-sr']);
@@ -882,19 +883,7 @@
 								   	csv.push(csvRow);
 								   	count++;
 								}); 
-								let csvContent = "data:text/csv;charset=utf-8,";
-								csv.forEach(function(rowArray){
-								   let row = rowArray.join(",");
-								   csvContent += row + "\r\n";
-								}); 
-								let encodedUri = encodeURI(csvContent);
-								var link = document.createElement("a");
-								link.setAttribute("href", encodedUri);
-								link.setAttribute("download", "procurementDocument"+openDocument['id']+".csv");
-								link.style.display = "none";
-								link.innerHTML= "Click Here to download";
-								document.body.appendChild(link);
-								link.click();
+								XlsxExport.download("procurementDocument"+openDocument['id'], "Procurement", csv, [0]);
 	                		}
 	            		}
 	        		]

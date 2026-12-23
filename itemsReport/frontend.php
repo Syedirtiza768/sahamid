@@ -1322,8 +1322,8 @@ include __DIR__ . '/../v2/includes/uiKit.php';
             </button>
         </div>
         <div class="toolbar-group">
-            <button class="btn-primary-custom" id="btnDownloadCSV">
-                <i class="fas fa-download"></i> Export CSV
+            <button class="btn-primary-custom" id="btnDownloadExcel">
+                <i class="fas fa-file-excel"></i> Export Excel
             </button>
             <button class="btn-secondary-custom" id="btnDownloadAll">
                 <i class="fas fa-file-arrow-down"></i> Export All
@@ -1338,7 +1338,7 @@ include __DIR__ . '/../v2/includes/uiKit.php';
     <div class="import-panel">
         <div class="import-panel-toggle collapsed" data-toggle="collapse" data-target="#importPanelBody" aria-expanded="false">
             <span class="import-panel-title">
-                <i class="fas fa-file-import"></i> Import Prices from CSV
+                <i class="fas fa-file-import"></i> Import Prices from Excel
             </span>
             <i class="fas fa-chevron-down chevron"></i>
         </div>
@@ -1346,10 +1346,10 @@ include __DIR__ . '/../v2/includes/uiKit.php';
             <div class="import-panel-body">
                 <div class="import-hint mb-3">
                     <i class="fas fa-circle-info"></i>
-                    <span>Upload the CSV file you downloaded using <strong>Export CSV</strong> or <strong>Export All</strong>. Only the <strong>Adjust Unit Price</strong> and <strong>Landing Factor</strong> columns will be processed.</span>
+                    <span>Upload the Excel file you downloaded using <strong>Export Excel</strong> or <strong>Export All</strong>. Only the <strong>Adjust Unit Price</strong> and <strong>Landing Factor</strong> columns will be processed.</span>
                 </div>
                 <button type="button" class="btn-primary-custom" data-toggle="modal" data-target="#importModal">
-                    <i class="fas fa-upload"></i> Upload CSV File
+                    <i class="fas fa-upload"></i> Upload Excel File
                 </button>
             </div>
         </div>
@@ -1410,13 +1410,13 @@ include __DIR__ . '/../v2/includes/uiKit.php';
     <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="fas fa-file-import" style="color:var(--color-primary);margin-right:8px"></i>Upload CSV</h5>
+                <h5 class="modal-title"><i class="fas fa-file-import" style="color:var(--color-primary);margin-right:8px"></i>Upload Excel file</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
                 <div class="import-hint mb-4">
                     <i class="fas fa-circle-info"></i>
-                    <span>Upload the CSV exactly as downloaded. The system reads <strong>Stock ID</strong>, <strong>Adjust Unit Price</strong>, and <strong>Landing Factor</strong> columns.</span>
+                    <span>Upload the Excel file exactly as downloaded. The system reads <strong>Stock ID</strong>, <strong>Adjust Unit Price</strong>, and <strong>Landing Factor</strong> columns.</span>
                 </div>
 
                 <div class="mb-4" style="overflow-x:auto;">
@@ -1441,15 +1441,15 @@ include __DIR__ . '/../v2/includes/uiKit.php';
                 </div>
 
                 <div class="form-group">
-                    <label for="csvFile" style="font-weight:600;font-size:var(--text-sm)">Select CSV file</label>
+                    <label for="csvFile" style="font-weight:600;font-size:var(--text-sm)">Select Excel file</label>
                     <div class="custom-file">
-                        <input type="file" class="custom-file-input" id="csvFile" accept=".csv, text/csv">
+                        <input type="file" class="custom-file-input" id="csvFile" accept=".xlsx, .csv">
                         <label class="custom-file-label" for="csvFile">Choose file&hellip;</label>
                     </div>
                 </div>
 
                 <div id="fileInfo" class="file-info-bar mt-2" style="display:none">
-                    <i class="fas fa-file-csv" style="color:var(--color-success)"></i>
+                    <i class="fas fa-file-excel" style="color:var(--color-success)"></i>
                     <span id="fileName"></span> &mdash;
                     <span id="fileSize"></span> &mdash;
                     <span id="fileRows"></span> rows
@@ -1565,6 +1565,7 @@ include __DIR__ . '/../v2/includes/uiKit.php';
      SCRIPTS
      ════════════════════════════════════════ -->
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script src="<?php echo $RootPath; ?>/v2/assets/datatables/xlsx-export.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.16.1/umd/popper.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.6.0/js/bootstrap.min.js"></script>
 <script src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
@@ -1909,53 +1910,45 @@ $(document).ready(function() {
         return item.has_manual_price ? 'manual' : 'original';
     };
 
-    // ── CSV Export ──────────────────────────────────
-    function exportToCSV(dt, filteredOnly) {
+    // ── Excel export ───────────────────────────────
+    function exportToExcel(dt, filteredOnly) {
         try {
             var data = filteredOnly ? dt.rows({ search: 'applied' }).data() : dt.rows().data();
             var headers = ['Stock ID','Brand','Category','Model #','Part #','Qty','Total Price','Unit Price','Adjust Unit Price','Landing Factor','Adjusted Price After Multiplication','Qty × Adjusted Price','List Price','Stock Status','Cost Coverage','Price Status','Price Source','Latest Outward Date'];
-            var csvContent = headers.join(',') + '\n';
+            var rows = [headers];
 
             for (var i = 0; i < data.length; i++) {
                 var row = data[i];
-                var rd = [];
-                rd.push('"' + (row.stockid || '') + '"');
-                rd.push('"' + (row.manufacturers_name || '') + '"');
-                rd.push('"' + (row.categorydescription || '') + '"');
-                rd.push('"' + (row.mnfCode || '') + '"');
-                rd.push('"' + (row.mnfpno || '') + '"');
-                var totalQty = calculateTotalQty(row);
-                rd.push(totalQty);
-                rd.push(parseFloat(row.total_bpitems_price || 0).toFixed(2));
-                rd.push(parseFloat(row.weighted_unit_price || 0).toFixed(2));
-                var apDb = parseFloat(row.adjust_unit_price) || 0;
-                rd.push(apDb > 0 ? apDb.toFixed(2) : '');
-                var fct = getServerLandingFactor(row);
-                rd.push(parseFloat(fct).toFixed(2));
-                var adj = getDisplayAdjustedUnitPrice(row, row.stockid);
-                rd.push(adj.toFixed(2));
-                rd.push(getDisplayItemValue(row, row.stockid).toFixed(2));
-                rd.push(parseFloat(row.materialcost || 0).toFixed(2));
                 var st = getStockStatus(getActivityDate(row));
-                rd.push('"' + st.status + '"');
-                rd.push((parseFloat(row.price_coverage_percent || 0)).toFixed(2) + '%');
-                rd.push('"' + (row.price_status || 'MISSING_COST') + '"');
-                rd.push('"' + (row.price_source || 'NONE') + '"');
-                rd.push('"' + (getActivityDate(row) || '') + '"');
-                csvContent += rd.join(',') + '\n';
+                var apDb = parseFloat(row.adjust_unit_price) || 0;
+                rows.push([
+                    row.stockid || '',
+                    row.manufacturers_name || '',
+                    row.categorydescription || '',
+                    row.mnfCode || '',
+                    row.mnfpno || '',
+                    calculateTotalQty(row),
+                    Number(parseFloat(row.total_bpitems_price || 0).toFixed(2)),
+                    Number(parseFloat(row.weighted_unit_price || 0).toFixed(2)),
+                    apDb > 0 ? Number(apDb.toFixed(2)) : '',
+                    Number(parseFloat(getServerLandingFactor(row)).toFixed(2)),
+                    Number(getDisplayAdjustedUnitPrice(row, row.stockid).toFixed(2)),
+                    Number(getDisplayItemValue(row, row.stockid).toFixed(2)),
+                    Number(parseFloat(row.materialcost || 0).toFixed(2)),
+                    st.status,
+                    (parseFloat(row.price_coverage_percent || 0)).toFixed(2) + '%',
+                    row.price_status || 'MISSING_COST',
+                    row.price_source || 'NONE',
+                    getActivityDate(row) || ''
+                ]);
             }
 
-            var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            var link = document.createElement('a');
-            var url = URL.createObjectURL(blob);
-            link.setAttribute('href', url);
-            link.setAttribute('download', (filteredOnly ? 'inventory_filtered_' : 'inventory_all_') + new Date().toISOString().slice(0,10) + '.csv');
-            link.style.display = 'none';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-            showNotification('CSV downloaded — ' + data.length + ' records', 'success');
+            var fileName = (filteredOnly ? 'inventory_filtered_' : 'inventory_all_') + new Date().toISOString().slice(0,10);
+            XlsxExport.download(fileName, 'Inventory', rows, [0]).then(function () {
+                showNotification('Excel downloaded — ' + data.length + ' records', 'success');
+            }).catch(function (err) {
+                showNotification('Export error: ' + err.message, 'error');
+            });
         } catch (error) {
             showNotification('Export error: ' + error.message, 'error');
         }
@@ -2249,13 +2242,13 @@ $(document).ready(function() {
     }
 
     // ── Export buttons ─────────────────────────────
-    $('#btnDownloadCSV').on('click', function() {
-        showNotification('Preparing filtered CSV\u2026', 'info');
-        setTimeout(function() { exportToCSV(datatable, true); }, 100);
+    $('#btnDownloadExcel').on('click', function() {
+        showNotification('Preparing filtered Excel file\u2026', 'info');
+        setTimeout(function() { exportToExcel(datatable, true); }, 100);
     });
     $('#btnDownloadAll').on('click', function() {
-        showNotification('Preparing full CSV\u2026', 'info');
-        setTimeout(function() { exportToCSV(datatable, false); }, 100);
+        showNotification('Preparing full Excel file\u2026', 'info');
+        setTimeout(function() { exportToExcel(datatable, false); }, 100);
     });
 
     // ── Import collapse toggle ─────────────────────
@@ -2311,89 +2304,107 @@ $(document).ready(function() {
         if (importTimerInterval) { clearInterval(importTimerInterval); importTimerInterval = null; }
     }
 
+    function rowsToCsvText(rows) {
+        return rows.map(function(r) {
+            return r.map(function(v) {
+                v = v == null ? '' : String(v);
+                return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+            }).join(',');
+        }).join('\n');
+    }
+
     function parseCSVFile(file) {
         if (!file) return;
+        if (/\.xlsx$/i.test(file.name)) {
+            XlsxExport.readFile(file).then(function(rows) {
+                parseCSVContent(rowsToCsvText(rows));
+            }).catch(function(err) {
+                showNotification('Could not read the Excel file: ' + err.message, 'error');
+            });
+            return;
+        }
         var reader = new FileReader();
-        reader.onload = function(e) {
-            var content = e.target.result;
-            var lines = content.split('\n');
-            var dataRows = lines.filter(function(l, idx) { return idx > 0 && l.trim() && !l.startsWith('#'); }).length;
-            $('#fileRows').text(dataRows);
-            $('#previewTable tbody').empty();
-
-            var headers = lines[0].split(',').map(function(h) { return h.trim().replace(/["']/g, ''); });
-            var stockIdIndex = -1, adjustPriceIndex = -1, landingFactorIndex = -1;
-            for (var h = 0; h < headers.length; h++) {
-                var hl = headers[h].toLowerCase();
-                if (stockIdIndex === -1 && (hl.indexOf('stock id') !== -1 || hl === 'stockid' || hl === 'stock_id')) stockIdIndex = h;
-                if (adjustPriceIndex === -1 && (hl.indexOf('adjust unit price') !== -1 || hl.indexOf('adjust') !== -1 || hl === 'adjust price')) adjustPriceIndex = h;
-                if (landingFactorIndex === -1 && (hl.indexOf('landing factor') !== -1 || hl === 'landing_factor')) landingFactorIndex = h;
-            }
-
-            if (stockIdIndex === -1) {
-                showNotification('Could not find "Stock ID" column', 'error');
-                $('#importPreview').hide();
-                $('#processImport').prop('disabled', true);
-                return;
-            }
-
-            $('#previewTable tbody').append('<tr style="background:var(--color-info-bg)"><td colspan="5" style="text-align:center;font-size:var(--text-xs);font-weight:600;color:var(--color-gray-600)">Found: Stock ID \u2713 ' + (adjustPriceIndex !== -1 ? '| Adjust Price \u2713 ' : '| Adjust Price \u2717 ') + (landingFactorIndex !== -1 ? '| Landing Factor \u2713' : '| Landing Factor \u2717') + '</td></tr>');
-
-            var changedCount = 0, factorChangedCount = 0, invalidCount = 0;
-            var previewData = [];
-
-            for (var i = 1; i < Math.min(lines.length, 21); i++) {
-                var line = lines[i].trim();
-                if (!line || line.startsWith('#')) continue;
-                var values = parseCSVLine(line);
-                if (values.length <= Math.max(stockIdIndex, adjustPriceIndex, landingFactorIndex)) continue;
-
-                var stockId = (values[stockIdIndex] || '').trim().replace(/["']/g, '');
-                var newPrice = '';
-                if (adjustPriceIndex !== -1 && values[adjustPriceIndex]) {
-                    var ps = values[adjustPriceIndex].trim().replace(/["']/g, '');
-                    if (ps) { var pv = parseFloat(ps.replace(/[^0-9.-]/g, '')); if (!isNaN(pv)) newPrice = pv; }
-                }
-                var newFactor = '';
-                if (landingFactorIndex !== -1 && values[landingFactorIndex]) {
-                    var fs = values[landingFactorIndex].trim().replace(/["']/g, '');
-                    if (fs) { var fv = parseFloat(fs.replace(/[^0-9.-]/g, '')); if (!isNaN(fv)) newFactor = fv; }
-                }
-
-                var rowStatus = '', statusStyle = '', currentPrice = '', currentFactor = '', changeIcon = '', changes = [];
-                if (!stockId) {
-                    rowStatus = 'Missing Stock ID'; statusStyle = 'color:var(--color-danger)'; invalidCount++;
-                } else {
-                    var stockItem = allDataMap[stockId] || null;
-                    if (stockItem) {
-                        currentPrice = parseFloat(stockItem.adjust_unit_price) || 0;
-                        if (newPrice !== '' && parseFloat(newPrice) !== parseFloat(currentPrice)) { changes.push('Price'); changedCount++; }
-                        currentFactor = parseFloat(stockItem.landing_factor) || 1;
-                        if (newFactor !== '' && parseFloat(newFactor) !== parseFloat(currentFactor)) { changes.push('Factor'); factorChangedCount++; }
-                        if (changes.length > 0) { rowStatus = 'Will update: ' + changes.join(' + '); statusStyle = 'color:var(--color-success);font-weight:600'; changeIcon = '\u2713'; }
-                        else { rowStatus = 'No changes'; statusStyle = 'color:var(--color-gray-400)'; changeIcon = '\u2014'; }
-                    } else { rowStatus = 'Not found'; statusStyle = 'color:var(--color-danger)'; invalidCount++; }
-                }
-                previewData.push({ stockId: stockId || '-', currentPrice: currentPrice !== '' ? numberFormat(currentPrice) : '-', newPrice: newPrice !== '' ? numberFormat(newPrice) : '\u2014', currentFactor: currentFactor !== '' ? parseFloat(currentFactor).toFixed(2) : '1.00', newFactor: newFactor !== '' ? parseFloat(newFactor).toFixed(2) : '\u2014', changeIcon: changeIcon, status: rowStatus, statusStyle: statusStyle });
-            }
-
-            $('#previewTable tbody').append('<tr style="background:var(--color-warning-bg)"><td colspan="5" style="text-align:center;font-size:var(--text-xs);font-weight:600;color:var(--color-gray-600)">' + changedCount + ' price changes, ' + factorChangedCount + ' factor changes, ' + invalidCount + ' errors (first 20 rows)</td></tr>');
-
-            for (var p = 0; p < previewData.length; p++) {
-                var pi = previewData[p];
-                $('#previewTable tbody').append('<tr><td>' + pi.stockId + '</td><td>' + pi.currentPrice + '<br><small style="color:var(--color-gray-400)">Factor: ' + pi.currentFactor + '</small></td><td>' + pi.newPrice + '<br><small style="color:var(--color-gray-400)">Factor: ' + pi.newFactor + '</small></td><td style="text-align:center">' + pi.changeIcon + '</td><td style="' + pi.statusStyle + '">' + pi.status + '</td></tr>');
-            }
-
-            if (lines.length - 1 > 20) {
-                $('#previewTable tbody').append('<tr><td colspan="5" style="text-align:center;color:var(--color-gray-400);font-size:var(--text-sm)">\u2026 ' + (lines.length - 1 - 20) + ' more rows</td></tr>');
-            }
-
-            $('#importPreview').show();
-            $('#importModal').data('csvData', { stockIdIndex: stockIdIndex, priceIndex: adjustPriceIndex, factorIndex: landingFactorIndex, lines: lines, totalRows: lines.length - 1 });
-            $('#processImport').prop('disabled', changedCount === 0 && factorChangedCount === 0);
-            if (changedCount === 0 && factorChangedCount === 0 && lines.length > 1) showNotification('No changes detected in file', 'info');
-        };
+        reader.onload = function(e) { parseCSVContent(e.target.result); };
         reader.readAsText(file);
+    }
+
+    function parseCSVContent(content) {
+        var lines = content.split('\n');
+        var dataRows = lines.filter(function(l, idx) { return idx > 0 && l.trim() && !l.startsWith('#'); }).length;
+        $('#fileRows').text(dataRows);
+        $('#previewTable tbody').empty();
+
+        var headers = lines[0].split(',').map(function(h) { return h.trim().replace(/["']/g, ''); });
+        var stockIdIndex = -1, adjustPriceIndex = -1, landingFactorIndex = -1;
+        for (var h = 0; h < headers.length; h++) {
+            var hl = headers[h].toLowerCase();
+            if (stockIdIndex === -1 && (hl.indexOf('stock id') !== -1 || hl === 'stockid' || hl === 'stock_id')) stockIdIndex = h;
+            if (adjustPriceIndex === -1 && (hl.indexOf('adjust unit price') !== -1 || hl.indexOf('adjust') !== -1 || hl === 'adjust price')) adjustPriceIndex = h;
+            if (landingFactorIndex === -1 && (hl.indexOf('landing factor') !== -1 || hl === 'landing_factor')) landingFactorIndex = h;
+        }
+
+        if (stockIdIndex === -1) {
+            showNotification('Could not find "Stock ID" column', 'error');
+            $('#importPreview').hide();
+            $('#processImport').prop('disabled', true);
+            return;
+        }
+
+        $('#previewTable tbody').append('<tr style="background:var(--color-info-bg)"><td colspan="5" style="text-align:center;font-size:var(--text-xs);font-weight:600;color:var(--color-gray-600)">Found: Stock ID \u2713 ' + (adjustPriceIndex !== -1 ? '| Adjust Price \u2713 ' : '| Adjust Price \u2717 ') + (landingFactorIndex !== -1 ? '| Landing Factor \u2713' : '| Landing Factor \u2717') + '</td></tr>');
+
+        var changedCount = 0, factorChangedCount = 0, invalidCount = 0;
+        var previewData = [];
+
+        for (var i = 1; i < Math.min(lines.length, 21); i++) {
+            var line = lines[i].trim();
+            if (!line || line.startsWith('#')) continue;
+            var values = parseCSVLine(line);
+            if (values.length <= Math.max(stockIdIndex, adjustPriceIndex, landingFactorIndex)) continue;
+
+            var stockId = (values[stockIdIndex] || '').trim().replace(/["']/g, '');
+            var newPrice = '';
+            if (adjustPriceIndex !== -1 && values[adjustPriceIndex]) {
+                var ps = values[adjustPriceIndex].trim().replace(/["']/g, '');
+                if (ps) { var pv = parseFloat(ps.replace(/[^0-9.-]/g, '')); if (!isNaN(pv)) newPrice = pv; }
+            }
+            var newFactor = '';
+            if (landingFactorIndex !== -1 && values[landingFactorIndex]) {
+                var fs = values[landingFactorIndex].trim().replace(/["']/g, '');
+                if (fs) { var fv = parseFloat(fs.replace(/[^0-9.-]/g, '')); if (!isNaN(fv)) newFactor = fv; }
+            }
+
+            var rowStatus = '', statusStyle = '', currentPrice = '', currentFactor = '', changeIcon = '', changes = [];
+            if (!stockId) {
+                rowStatus = 'Missing Stock ID'; statusStyle = 'color:var(--color-danger)'; invalidCount++;
+            } else {
+                var stockItem = allDataMap[stockId] || null;
+                if (stockItem) {
+                    currentPrice = parseFloat(stockItem.adjust_unit_price) || 0;
+                    if (newPrice !== '' && parseFloat(newPrice) !== parseFloat(currentPrice)) { changes.push('Price'); changedCount++; }
+                    currentFactor = parseFloat(stockItem.landing_factor) || 1;
+                    if (newFactor !== '' && parseFloat(newFactor) !== parseFloat(currentFactor)) { changes.push('Factor'); factorChangedCount++; }
+                    if (changes.length > 0) { rowStatus = 'Will update: ' + changes.join(' + '); statusStyle = 'color:var(--color-success);font-weight:600'; changeIcon = '\u2713'; }
+                    else { rowStatus = 'No changes'; statusStyle = 'color:var(--color-gray-400)'; changeIcon = '\u2014'; }
+                } else { rowStatus = 'Not found'; statusStyle = 'color:var(--color-danger)'; invalidCount++; }
+            }
+            previewData.push({ stockId: stockId || '-', currentPrice: currentPrice !== '' ? numberFormat(currentPrice) : '-', newPrice: newPrice !== '' ? numberFormat(newPrice) : '\u2014', currentFactor: currentFactor !== '' ? parseFloat(currentFactor).toFixed(2) : '1.00', newFactor: newFactor !== '' ? parseFloat(newFactor).toFixed(2) : '\u2014', changeIcon: changeIcon, status: rowStatus, statusStyle: statusStyle });
+        }
+
+        $('#previewTable tbody').append('<tr style="background:var(--color-warning-bg)"><td colspan="5" style="text-align:center;font-size:var(--text-xs);font-weight:600;color:var(--color-gray-600)">' + changedCount + ' price changes, ' + factorChangedCount + ' factor changes, ' + invalidCount + ' errors (first 20 rows)</td></tr>');
+
+        for (var p = 0; p < previewData.length; p++) {
+            var pi = previewData[p];
+            $('#previewTable tbody').append('<tr><td>' + pi.stockId + '</td><td>' + pi.currentPrice + '<br><small style="color:var(--color-gray-400)">Factor: ' + pi.currentFactor + '</small></td><td>' + pi.newPrice + '<br><small style="color:var(--color-gray-400)">Factor: ' + pi.newFactor + '</small></td><td style="text-align:center">' + pi.changeIcon + '</td><td style="' + pi.statusStyle + '">' + pi.status + '</td></tr>');
+        }
+
+        if (lines.length - 1 > 20) {
+            $('#previewTable tbody').append('<tr><td colspan="5" style="text-align:center;color:var(--color-gray-400);font-size:var(--text-sm)">\u2026 ' + (lines.length - 1 - 20) + ' more rows</td></tr>');
+        }
+
+        $('#importPreview').show();
+        $('#importModal').data('csvData', { stockIdIndex: stockIdIndex, priceIndex: adjustPriceIndex, factorIndex: landingFactorIndex, lines: lines, totalRows: lines.length - 1 });
+        $('#processImport').prop('disabled', changedCount === 0 && factorChangedCount === 0);
+        if (changedCount === 0 && factorChangedCount === 0 && lines.length > 1) showNotification('No changes detected in file', 'info');
     }
 
     function parseCSVLine(line) {

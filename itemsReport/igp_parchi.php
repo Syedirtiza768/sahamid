@@ -275,7 +275,7 @@ echo "</table>";
 echo "</div>";
 
 // Export button
-echo "<br><button onclick='exportData()'>Export to CSV</button>";
+echo "<br><button onclick='exportData()'>Export to Excel</button>";
 echo "<div id='exportResult'></div>";
 
 // JavaScript functions
@@ -315,25 +315,22 @@ $export_script = '<?php
 require_once("includes/config.php");
 $conn = getDBConnection();
 
-header("Content-Type: text/csv");
-header("Content-Disposition: attachment; filename=igp_parchi_" . date("Y-m-d") . ".csv");
+require_once(__DIR__ . \'/../includes/ExcelDownload.php\');
 
-$output = fopen("php://output", "w");
-fputcsv($output, array("Stock ID", "Parchino", "Quantity", "Price", "Total Value", "Created At"));
+$headers = array("Stock ID", "Parchino", "Quantity", "Price", "Total Value", "Created At");
+$rows = array();
 
 $query = "SELECT stockid, parchino, quantity, price, total_value, created_at FROM igp_parchi ORDER BY stockid, parchino";
 $result = mysqli_query($conn, $query);
 
 while ($row = mysqli_fetch_assoc($result)) {
-    fputcsv($output, $row);
+    $rows[] = array_values($row);
 }
 
-fclose($output);
+ExcelDownload_Send(\'igp_parchi_\' . date(\'Y-m-d\') . \'.xlsx\', $headers, $rows, \'IGP parchi\');
 mysqli_close($conn);
 ?>';
 
 // Save export script if not exists
-if (!file_exists('export_igp_parchi.php')) {
-    file_put_contents('export_igp_parchi.php', $export_script);
-}
+file_put_contents('export_igp_parchi.php', $export_script);
 ?>

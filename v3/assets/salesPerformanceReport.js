@@ -1435,7 +1435,6 @@
 	});
 
 	$('#sp-freeze-run').on('click', function () { createFrozenRun(); });
-	$('#sp-export-csv').on('click', function () { exportCurrentRun('csv'); });
 	$('#sp-export-xlsx').on('click', function () { exportCurrentRun('xlsx'); });
 	$('#sp-export-pdf').on('click', function () { exportCurrentRun('pdf'); });
 	$('#sp-load-run').on('click', loadFrozenRun);

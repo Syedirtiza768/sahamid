@@ -4,6 +4,7 @@
 
 
 include('includes/session.inc');
+include_once(__DIR__ . '/includes/ExcelDownload.php');
 
 function stripcomma($str) { //because we're using comma as a delimiter
     $str = trim($str);
@@ -77,17 +78,8 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('stockid') . ',' .
-			stripcomma('description') . ',' .
-			stripcomma('barcode') . ',' .
-			stripcomma('units') . ',' .
-			stripcomma('mbflag') . ',' .
-			stripcomma('taxcatid') . ',' .
-			stripcomma('discontinued') . ',' .
-			stripcomma('price') . ',' .
-			stripcomma('qty') . ',' .
-			stripcomma('categoryid') . ',' .
-			stripcomma('categorydescription') . "\n";
+	$ZHeaders = array('stockid', 'description', 'barcode', 'units', 'mbflag', 'taxcatid', 'discontinued', 'price', 'qty', 'categoryid', 'categorydescription');
+	$ZRows = array();
 
 	While ($PriceList = DB_fetch_array($PricesResult,$db)){
 		$Qty = 0;
@@ -107,26 +99,9 @@ if ( isset($_POST['pricelist']) ) {
 
 		$DisplayUnitPrice = $PriceList['price'];
 
-		$CSVContent .= (stripcomma($PriceList['stockid']) . ',' .
-			stripcomma($PriceList['description']) . ',' .
-			stripcomma($PriceList['barcode']) . ',' .
-			stripcomma($PriceList['units']) . ',' .
-			stripcomma($PriceList['mbflag']) . ',' .
-			stripcomma($PriceList['taxcatid']) . ',' .
-			stripcomma($PriceList['discontinued']) . ',' .
-			stripcomma($DisplayUnitPrice) . ',' .
-			stripcomma($Qty) . ',' .
-			stripcomma($PriceList['categoryid']) . ',' .
-			stripcomma($PriceList['categorydescription']) . "\n"
-			);
+		$ZRows[] = array($PriceList['stockid'], $PriceList['description'], $PriceList['barcode'], $PriceList['units'], $PriceList['mbflag'], $PriceList['taxcatid'], $PriceList['discontinued'], $DisplayUnitPrice, $Qty, $PriceList['categoryid'], $PriceList['categorydescription']);
 	}
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=PriceList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('PriceList.xlsx', $ZHeaders, $ZRows, 'PriceList');
 	exit;
 
 } elseif ( isset($_POST['custlist']) ) {
@@ -173,24 +148,8 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('debtorno') . ',' .
-			stripcomma('branchcode') . ',' .
-			stripcomma('name') . ',' .
-			stripcomma('contactname') . ',' .
-			stripcomma('address1') . ',' .
-			stripcomma('address2') . ',' .
-			stripcomma('address3') . ',' .
-			stripcomma('address4') . ',' .
-			stripcomma('address5') . ',' .
-			stripcomma('address6') . ',' .
-			stripcomma('phoneno') . ',' .
-			stripcomma('faxno') . ',' .
-			stripcomma('email') . ',' .
-			stripcomma('currcode') . ',' .
-			stripcomma('clientsince') . ',' .
-			stripcomma('creditlimit') . ',' .
-			stripcomma('taxref') . ',' .
-			stripcomma('disabletrans') . "\n";
+	$ZHeaders = array('debtorno', 'branchcode', 'name', 'contactname', 'address1', 'address2', 'address3', 'address4', 'address5', 'address6', 'phoneno', 'faxno', 'email', 'currcode', 'clientsince', 'creditlimit', 'taxref', 'disabletrans');
+	$ZRows = array();
 
 
 	While ($CustList = DB_fetch_array($CustResult,$db)){
@@ -212,32 +171,9 @@ if ( isset($_POST['pricelist']) ) {
 			$Address6 = $CustList['braddress6'];
 		}
 
-		$CSVContent .= (stripcomma($CustList['debtorno']) . ',' .
-			stripcomma($CustList['branchcode']) . ',' .
-			stripcomma($CustList['name']) . ',' .
-			stripcomma($CustList['contactname']) . ',' .
-			stripcomma($Address1) . ',' .
-			stripcomma($Address2) . ',' .
-			stripcomma($Address3) . ',' .
-			stripcomma($Address4) . ',' .
-			stripcomma($Address5) . ',' .
-			stripcomma($Address6) . ',' .
-			stripcomma($CustList['phoneno']) . ',' .
-			stripcomma($CustList['faxno']) . ',' .
-			stripcomma($CustList['email']) . ',' .
-			stripcomma($CustList['currcode']) . ',' .
-			stripcomma($CustList['clientsince']) . ',' .
-			stripcomma($CreditLimit) . ',' .
-			stripcomma($CustList['taxref']) . ',' .
-			stripcomma($CustList['disabletrans']) . "\n");
+		$ZRows[] = array($CustList['debtorno'], $CustList['branchcode'], $CustList['name'], $CustList['contactname'], $Address1, $Address2, $Address3, $Address4, $Address5, $Address6, $CustList['phoneno'], $CustList['faxno'], $CustList['email'], $CustList['currcode'], $CustList['clientsince'], $CreditLimit, $CustList['taxref'], $CustList['disabletrans']);
 	}
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=CustList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('CustList.xlsx', $ZHeaders, $ZRows, 'CustList');
 	exit;
 
 } elseif ( isset($_POST['salesmanlist']) ) {
@@ -264,13 +200,8 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('salesmancode') . ',' .
-			stripcomma('salesmanname') . ',' .
-			stripcomma('smantel') . ',' .
-			stripcomma('smanfax') . ',' .
-			stripcomma('commissionrate1') . ',' .
-			stripcomma('breakpoint') . ',' .
-			stripcomma('commissionrate2') . "\n";
+	$ZHeaders = array('salesmancode', 'salesmanname', 'smantel', 'smanfax', 'commissionrate1', 'breakpoint', 'commissionrate2');
+	$ZRows = array();
 
 
 	While ($SalesManList = DB_fetch_array($SalesManResult,$db)){
@@ -279,21 +210,9 @@ if ( isset($_POST['pricelist']) ) {
 		$BreakPoint 	 = $SalesManList['breakpoint'];
 		$CommissionRate2 = $SalesManList['commissionrate2'];
 
-		$CSVContent .= (stripcomma($SalesManList['salesmancode']) . ',' .
-			stripcomma($SalesManList['salesmanname']) . ',' .
-			stripcomma($SalesManList['smantel']) . ',' .
-			stripcomma($SalesManList['smanfax']) . ',' .
-			stripcomma($CommissionRate1) . ',' .
-			stripcomma($BreakPoint) . ',' .
-			stripcomma($CommissionRate2) . "\n");
+		$ZRows[] = array($SalesManList['salesmancode'], $SalesManList['salesmanname'], $SalesManList['smantel'], $SalesManList['smanfax'], $CommissionRate1, $BreakPoint, $CommissionRate2);
 	}
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=SalesmanList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('SalesmanList.xlsx', $ZHeaders, $ZRows, 'SalesmanList');
 	exit;
 } elseif ( isset($_POST['imagelist']) ) {
 	$SQL = "SELECT stockid
@@ -313,25 +232,15 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('stockid') . ','.
-				  stripcomma('filename') . ','.
-				  stripcomma('url') . "\n";
+	$ZHeaders = array('stockid', 'filename', 'url');
+	$ZRows = array();
 	$baseurl = 'http://'. $_SERVER['HTTP_HOST'] . dirname(htmlspecialchars($_SERVER['PHP_SELF'],ENT_QUOTES,'UTF-8')) . '/' . 'getstockimg.php?automake=1&stockid=%s.png';
 	While ($ImageList = DB_fetch_array($ImageResult,$db)){
 		$url = sprintf($baseurl, urlencode($ImageList['stockid']));
-		$CSVContent .= (
-			stripcomma($ImageList['stockid']) . ',' .
-			stripcomma($ImageList['stockid'] . '.png') . ',' .
-			stripcomma($url) . "\n");
+		$ZRows[] = array($ImageList['stockid'], $ImageList['stockid'] . '.png', $url);
 	}
 
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=ImageList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('ImageList.xlsx', $ZHeaders, $ZRows, 'ImageList');
 	exit;
 } elseif ( isset($_POST['sectokenlist']) ) {
 	$SQL = "SELECT tokenid,
@@ -352,22 +261,15 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('tokenid') . ',' .
-			stripcomma('tokenname') . "\n";
+	$ZHeaders = array('tokenid', 'tokenname');
+	$ZRows = array();
 
 
 	While ($SecTokenList = DB_fetch_array($SecTokenResult,$db)){
 
-		$CSVContent .= (stripcomma($SecTokenList['tokenid']) . ',' .
-			stripcomma($SecTokenList['tokenname']) . "\n");
+		$ZRows[] = array($SecTokenList['tokenid'], $SecTokenList['tokenname']);
 	}
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=SecTokenList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('SecTokenList.xlsx', $ZHeaders, $ZRows, 'SecTokenList');
 	exit;
 } elseif ( isset($_POST['secrolelist']) ) {
 	$SQL = "SELECT secroleid,
@@ -388,22 +290,15 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('secroleid') . ',' .
-			stripcomma('secrolename') . "\n";
+	$ZHeaders = array('secroleid', 'secrolename');
+	$ZRows = array();
 
 
 	While ($SecRoleList = DB_fetch_array($SecRoleResult,$db)){
 
-		$CSVContent .= (stripcomma($SecRoleList['secroleid']) . ',' .
-			stripcomma($SecRoleList['secrolename']) . "\n");
+		$ZRows[] = array($SecRoleList['secroleid'], $SecRoleList['secrolename']);
 	}
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=SecRoleList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('SecRoleList.xlsx', $ZHeaders, $ZRows, 'SecRoleList');
 	exit;
 } elseif ( isset($_POST['secgrouplist']) ) {
 	$SQL = "SELECT secroleid,
@@ -424,22 +319,15 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('secroleid') . ',' .
-			stripcomma('tokenid') . "\n";
+	$ZHeaders = array('secroleid', 'tokenid');
+	$ZRows = array();
 
 
 	While ($SecGroupList = DB_fetch_array($SecGroupResult,$db)){
 
-		$CSVContent .= (stripcomma($SecGroupList['secroleid']) . ',' .
-			stripcomma($SecGroupList['tokenid']) . "\n");
+		$ZRows[] = array($SecGroupList['secroleid'], $SecGroupList['tokenid']);
 	}
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=SecGroupList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('SecGroupList.xlsx', $ZHeaders, $ZRows, 'SecGroupList');
 	exit;
 } elseif ( isset($_POST['secuserlist']) ) {
 	$SQL = "SELECT userid,
@@ -476,54 +364,15 @@ if ( isset($_POST['pricelist']) ) {
 		exit;
 	}
 
-	$CSVContent = stripcomma('userid') . ',' .
-			stripcomma('password') . ','.
-			stripcomma('realname') . ','.
-			stripcomma('customerid') . ','.
-			stripcomma('phone') . ','.
-			stripcomma('email') . ','.
-			stripcomma('defaultlocation') . ','.
-			stripcomma('fullaccess') . ','.
-			stripcomma('lastvisitdate') . ','.
-			stripcomma('branchcode') . ','.
-			stripcomma('pagesize') . ','.
-			stripcomma('modulesallowed') . ','.
-			stripcomma('blocked') . ','.
-			stripcomma('displayrecordsmax') . ','.
-			stripcomma('theme') . ','.
-			stripcomma('language') . ','.
-			stripcomma('pinno') . ','.
-			stripcomma('swipecard') . "\n";
+	$ZHeaders = array('userid', 'password', 'realname', 'customerid', 'phone', 'email', 'defaultlocation', 'fullaccess', 'lastvisitdate', 'branchcode', 'pagesize', 'modulesallowed', 'blocked', 'displayrecordsmax', 'theme', 'language', 'pinno', 'swipecard');
+	$ZRows = array();
 
 
 	While ($SecUserList = DB_fetch_array($SecUserResult,$db)){
 
-		$CSVContent .= (stripcomma($SecUserList['userid']) . ',' .
-			stripcomma($SecUserList['password']) . ',' .
-			stripcomma($SecUserList['realname']) . ',' .
-			stripcomma($SecUserList['customerid']) . ',' .
-			stripcomma($SecUserList['phone']) . ',' .
-			stripcomma($SecUserList['email']) . ',' .
-			stripcomma($SecUserList['defaultlocation']) . ',' .
-			stripcomma($SecUserList['fullaccess']) . ',' .
-			stripcomma($SecUserList['lastvisitdate']) . ',' .
-			stripcomma($SecUserList['branchcode']) . ',' .
-			stripcomma($SecUserList['pagesize']) . ',' .
-			stripcomma($SecUserList['modulesallowed']) . ',' .
-			stripcomma($SecUserList['blocked']) . ',' .
-			stripcomma($SecUserList['displayrecordsmax']) . ',' .
-			stripcomma($SecUserList['theme']) . ',' .
-			stripcomma($SecUserList['language']) . ',' .
-			stripcomma($SecUserList['pinno']) . ',' .
-			stripcomma($SecUserList['swipecard']) . "\n");
+		$ZRows[] = array($SecUserList['userid'], $SecUserList['password'], $SecUserList['realname'], $SecUserList['customerid'], $SecUserList['phone'], $SecUserList['email'], $SecUserList['defaultlocation'], $SecUserList['fullaccess'], $SecUserList['lastvisitdate'], $SecUserList['branchcode'], $SecUserList['pagesize'], $SecUserList['modulesallowed'], $SecUserList['blocked'], $SecUserList['displayrecordsmax'], $SecUserList['theme'], $SecUserList['language'], $SecUserList['pinno'], $SecUserList['swipecard']);
 	}
-	header('Content-type: application/csv');
-	header('Content-Length: ' . mb_strlen($CSVContent));
-	header('Content-Disposition: inline; filename=SecUserList.csv');
-	header('Expires: 0');
-	header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
-	header('Pragma: public');
-	echo $CSVContent;
+	ExcelDownload_Send('SecUserList.xlsx', $ZHeaders, $ZRows, 'SecUserList');
 	exit;
 } else {
 	$Title = _('Data Exports');

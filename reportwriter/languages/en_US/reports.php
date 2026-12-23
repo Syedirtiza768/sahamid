@@ -141,7 +141,7 @@ define('RPT_BTN_DB',_('Database Setup'));
 define('RPT_BTN_DEL',_('Delete'));
 define('RPT_BTN_DELRPT',_('Delete Report'));
 define('RPT_BTN_EDIT',_('Edit'));
-define('RPT_BTN_EXPCSV',_('Export CSV'));
+define('RPT_BTN_EXPXLSX',_('Export Excel'));
 define('RPT_BTN_EXPORT',_('Export'));
 define('RPT_BTN_EXPPDF',_('Export PDF'));
 define('RPT_BTN_FINISH',_('Finish'));
